@@ -3,7 +3,7 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { Layout } from './components/Layout'
-import { rotaInicial, useAuth, type UsuarioAtual } from './context/AuthContext'
+import { ehMecanico, rotaInicial, useAuth, type UsuarioAtual } from './context/AuthContext'
 import { Login } from './pages/Login/Login'
 import { Cadastro } from './pages/Cadastro/Cadastro'
 import { EsqueciSenha } from './pages/RecuperarSenha/EsqueciSenha'
@@ -27,6 +27,7 @@ import { Dashboard } from './pages/Organizador/Dashboard'
 import { PainelDisponiveis } from './pages/Prestador/PainelDisponiveis'
 import { FilaTrabalho } from './pages/Prestador/FilaTrabalho'
 import { ServicoDetalhePrestador } from './pages/Prestador/ServicoDetalhePrestador'
+import { ServicosOfertados } from './pages/Mecanico/ServicosOfertados'
 import { NotFound } from './pages/NotFound'
 import { Clubes } from './pages/Clubes/Clubes'
 import { ClubeForm } from './pages/Clubes/ClubeForm'
@@ -295,6 +296,16 @@ export default function App() {
             <ExigirAuth>
               <ExigirPerfil quando={prestador}>
                 <PrefixoPrestador>{(prefixo) => <PainelDisponiveis prefixo={prefixo} />}</PrefixoPrestador>
+              </ExigirPerfil>
+            </ExigirAuth>
+          }
+        />
+        <Route
+          path="/servicos-ofertados"
+          element={
+            <ExigirAuth>
+              <ExigirPerfil quando={ehMecanico}>
+                <ServicosOfertados />
               </ExigirPerfil>
             </ExigirAuth>
           }

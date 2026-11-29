@@ -3,6 +3,7 @@ package carshub.com.br.backend.exceptions;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -255,6 +256,20 @@ public class GlobalException {
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body("Este registro foi alterado por outra pessoa enquanto você o editava. "
                         + "Atualize a tela e tente novamente.");
+    }
+
+    /** Trava pessimista (FOR UPDATE) nao obtida a tempo: outra operacao do mesmo mecanico em curso. */
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    public ResponseEntity<String> travaNaoObtida(PessimisticLockingFailureException ex) {
+        log.warn("Trava pessimista não obtida a tempo: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body("Operação concorrente em andamento, tente novamente em instantes.");
+    }
+
+    /** Troca de servicos ofertados com servico PENDENTE/CHEGOU: o front abre o pop-up de bloqueio. */
+    @ExceptionHandler(MecanicoComServicoAtivoException.class)
+    public ResponseEntity<String> mecanicoComServicoAtivo(MecanicoComServicoAtivoException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(ex.getMessage());
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)

@@ -81,6 +81,9 @@ export function NavBar() {
               <NavLink to="/meus-servicos" className={classeLink}>
                 Minha fila
               </NavLink>
+              <NavLink to="/servicos-ofertados" className={classeLink}>
+                Serviços ofertados
+              </NavLink>
             </>
           )}
           {guincho && (

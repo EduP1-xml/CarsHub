@@ -7,6 +7,9 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import carshub.com.br.backend.models.dtos.AlteracaoSenhaDTO;
 import carshub.com.br.backend.models.dtos.LatitudeLongitudeDTO;
 import carshub.com.br.backend.models.dtos.PerfilUsuarioDTO;
+import carshub.com.br.backend.models.dtos.mecanicos.ImpactoServicosOfertadosDTO;
+import carshub.com.br.backend.models.dtos.mecanicos.ServicosOfertadosMecanicoDTO;
+import carshub.com.br.backend.models.dtos.mecanicos.ServicosOfertadosPutDTO;
 import carshub.com.br.backend.models.dtos.perfis.patches.PerfilMecanicoPatchDTO;
 import carshub.com.br.backend.models.dtos.perfis.puts.PerfilMecanicoPutDTO;
 import carshub.com.br.backend.services.MecanicoService;
@@ -51,6 +54,28 @@ public class MecanicoController {
 
         servicoMecanico.atualizarPerfilCondicional(id, dados);
         return ResponseEntity.ok("Perfil do mecânico modificado parcialmente com sucesso.");
+    }
+
+    /** Servicos ofertados atuais + se a alteracao esta bloqueada (servico em andamento). */
+    @GetMapping("/servicos-ofertados")
+    public ResponseEntity<ServicosOfertadosMecanicoDTO> buscarServicosOfertados(@UsuarioAutenticado UUID id) {
+        return ResponseEntity.ok(servicoMecanico.buscarServicosOfertados(id));
+    }
+
+    /** Previsao do impacto da troca nos chamados abertos (nao grava nada). 409 se bloqueado. */
+    @PostMapping("/servicos-ofertados/simulacao")
+    public ResponseEntity<ImpactoServicosOfertadosDTO> simularServicosOfertados(
+            @UsuarioAutenticado UUID id,
+            @Valid @RequestBody ServicosOfertadosPutDTO dados) {
+        return ResponseEntity.ok(servicoMecanico.simularServicosOfertados(id, dados));
+    }
+
+    /** Grava a troca e recalcula a rede deste mecanico. 409 se bloqueado. */
+    @PutMapping("/servicos-ofertados")
+    public ResponseEntity<ImpactoServicosOfertadosDTO> atualizarServicosOfertados(
+            @UsuarioAutenticado UUID id,
+            @Valid @RequestBody ServicosOfertadosPutDTO dados) {
+        return ResponseEntity.ok(servicoMecanico.atualizarServicosOfertados(id, dados));
     }
 
     @PutMapping("/localizacao")

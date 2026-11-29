@@ -6,6 +6,7 @@ import carshub.com.br.backend.exceptions.RegraDeNegocioException;
 import carshub.com.br.backend.exceptions.SolicitacaoDuplicadaException;
 import carshub.com.br.backend.models.dtos.PaginaRespostaDTO;
 import carshub.com.br.backend.models.dtos.geocodificacao.LocalizacaoGeocodificadaDTO;
+import carshub.com.br.backend.models.dtos.mecanicos.ImpactoServicosOfertadosDTO;
 import carshub.com.br.backend.models.dtos.servicos.AvaliacaoServicoDTO;
 import carshub.com.br.backend.models.dtos.servicos.EnderecoOcorrenciaDTO;
 import carshub.com.br.backend.models.dtos.servicos.PropostaServicoDTO;
@@ -197,7 +198,13 @@ public class ServicoMecanicoService {
             throw new RegraDeNegocioException("Não há proposta aguardando decisão nesta solicitação.");
         }
 
-        if (repositorioServicoMecanico.aceitarProposta(idServico, LocalDateTime.now(),
+        // Trava o mecanico da proposta ANTES de aceitar: se ele estiver trocando os
+        // servicos ofertados ao mesmo tempo, um espera o outro (ver travarPorId).
+        Mecanico mecanicoDaProposta = buscarEValidarMecanicoComTrava(servico.getMecanico().getId());
+
+        // "AND s.mecanico = :mecanico": nunca aceita a proposta de OUTRO mecanico que
+        // tenha entrado no lugar entre a leitura da tela e o clique.
+        if (repositorioServicoMecanico.aceitarProposta(idServico, mecanicoDaProposta, LocalDateTime.now(),
                 StatusServico.PENDENTE, StatusServico.PROPOSTA) == 0) {
             throw new RegraDeNegocioException("A solicitação mudou de estado enquanto você decidia. Atualize a tela e tente novamente.");
         }
@@ -512,7 +519,8 @@ public class ServicoMecanicoService {
 
     @Transactional
     public ServicoRespostaDTO enviarProposta(UUID idServico, UUID idMecanico, PropostaServicoDTO dados) {
-        Mecanico mecanico = buscarEValidarMecanico(idMecanico);
+        // Com trava: nao pode correr junto com a troca de servicos ofertados dele.
+        Mecanico mecanico = buscarEValidarMecanicoComTrava(idMecanico);
         ServicoMecanico servico = buscarServicoPorId(idServico);
 
         if (servico.getStatus() != StatusServico.SOLICITADO) {
@@ -560,6 +568,84 @@ public class ServicoMecanicoService {
         LocalDateTime limite = LocalDateTime.now().minusMinutes(minutosExpiracao);
         return repositorioServicoMecanico.liberarPropostasExpiradas(
                 limite, StatusServico.SOLICITADO, StatusServico.PROPOSTA);
+    }
+
+    // ==================================================================
+    // TROCA DE SERVICOS OFERTADOS (pagina "Servicos ofertados" do mecanico)
+    // ==================================================================
+
+    /** Chamados "abertos": ainda na rede ou com proposta aguardando o colecionador. */
+    private static final List<StatusServico> statusDeChamadoAberto =
+            List.of(StatusServico.SOLICITADO, StatusServico.PROPOSTA);
+
+    /** Servico em andamento (PENDENTE/CHEGOU) bloqueia a troca de servicos ofertados. */
+    @Transactional(readOnly = true)
+    public boolean possuiServicoAtivo(UUID idMecanico) {
+        return repositorioServicoMecanico.countByMecanico_IdAndStatusIn(idMecanico, statusDeServicoAtivo) > 0;
+    }
+
+    /** Previsao do impacto da troca, sem gravar nada (mesmas consultas do recalculo). */
+    @Transactional(readOnly = true)
+    public ImpactoServicosOfertadosDTO simularTrocaDeServicos(UUID idMecanico, List<ServicosOfertados> novosServicos) {
+        List<ServicoMecanico> perdidos = repositorioServicoMecanico
+                .buscarAbertosElegiveisNaoCobertos(idMecanico, statusDeChamadoAberto, novosServicos);
+        List<ServicoMecanico> ganhos = repositorioServicoMecanico
+                .buscarAbertosNaoElegiveisCobertos(idMecanico, statusDeChamadoAberto, novosServicos);
+
+        int propostas = (int) perdidos.stream().filter(s -> ehPropostaAbertaDe(s, idMecanico)).count();
+
+        return new ImpactoServicosOfertadosDTO(novosServicos, perdidos.size(), ganhos.size(), propostas);
+    }
+
+    /**
+     * Aplica a troca nos chamados abertos, SO para este mecanico (os demais nao mudam):
+     *  - sai da lista de elegiveis dos chamados que deixou de cobrir, e as propostas
+     *    dele aguardando resposta nesses chamados voltam para a rede;
+     *  - continua nos que ainda cobre (propostas ali permanecem);
+     *  - entra nos que passou a cobrir por completo.
+     * Deve rodar na transacao de quem ja travou o mecanico (MecanicoService).
+     */
+    @Transactional
+    public ImpactoServicosOfertadosDTO recalcularRedeDoMecanico(UUID idMecanico, List<ServicosOfertados> novosServicos) {
+        List<UUID> perdidosComPropostaDele = repositorioServicoMecanico
+                .buscarAbertosElegiveisNaoCobertos(idMecanico, statusDeChamadoAberto, novosServicos)
+                .stream()
+                .filter(s -> ehPropostaAbertaDe(s, idMecanico))
+                .map(ServicoMecanico::getId)
+                .toList();
+
+        // Primeiro os UPDATEs em massa: eles limpam o contexto de persistencia
+        // (clearAutomatically), entao as colecoes so sao alteradas depois.
+        int propostasRetiradas = 0;
+        for (UUID idServico : perdidosComPropostaDele) {
+            propostasRetiradas += repositorioServicoMecanico
+                    .devolverParaRede(idServico, StatusServico.SOLICITADO, StatusServico.PROPOSTA);
+        }
+
+        List<ServicoMecanico> perdidos = repositorioServicoMecanico
+                .buscarAbertosElegiveisNaoCobertos(idMecanico, statusDeChamadoAberto, novosServicos);
+        List<ServicoMecanico> ganhos = repositorioServicoMecanico
+                .buscarAbertosNaoElegiveisCobertos(idMecanico, statusDeChamadoAberto, novosServicos);
+
+        perdidos.forEach(servico ->
+                servico.getMecanicosElegiveis().removeIf(m -> m.getId().equals(idMecanico)));
+
+        Mecanico referencia = repositorioMecanico.getReferenceById(idMecanico);
+        ganhos.forEach(servico -> servico.getMecanicosElegiveis().add(referencia));
+
+        repositorioServicoMecanico.saveAll(perdidos);
+        repositorioServicoMecanico.saveAll(ganhos);
+
+        log.info("Mecânico {} trocou os serviços ofertados para {}: -{} chamado(s), +{} chamado(s), {} proposta(s) devolvida(s).",
+                idMecanico, novosServicos, perdidos.size(), ganhos.size(), propostasRetiradas);
+
+        return new ImpactoServicosOfertadosDTO(novosServicos, perdidos.size(), ganhos.size(), propostasRetiradas);
+    }
+
+    private static boolean ehPropostaAbertaDe(ServicoMecanico servico, UUID idMecanico) {
+        return servico.getStatus() == StatusServico.PROPOSTA
+                && servico.getMecanico() != null
+                && servico.getMecanico().getId().equals(idMecanico);
     }
 
     // ==================================================================
@@ -794,6 +880,12 @@ public class ServicoMecanicoService {
 
     private Mecanico buscarEValidarMecanico(UUID id) {
         return repositorioMecanico.findById(id)
+                .orElseThrow(() -> erroDeMecanicoNaoEncontrado(id));
+    }
+
+    /** Igual a buscarEValidarMecanico, mas com SELECT ... FOR UPDATE ate o fim da transacao. */
+    private Mecanico buscarEValidarMecanicoComTrava(UUID id) {
+        return repositorioMecanico.travarPorId(id)
                 .orElseThrow(() -> erroDeMecanicoNaoEncontrado(id));
     }
 

@@ -158,12 +158,22 @@ export interface PerfilOrganizadorEventoPatchDTO {
 export interface PerfilMecanicoPutDTO {
   nome: string
   telefone: string
-  servicosOfertados: ServicosOfertados[]
 }
 export interface PerfilMecanicoPatchDTO {
   nome?: string
   telefone?: string
-  servicosOfertados?: ServicosOfertados[]
+}
+/** GET /mecanicos/servicos-ofertados */
+export interface ServicosOfertadosMecanicoDTO {
+  servicosOfertados: ServicosOfertados[]
+  possuiServicoAtivo: boolean
+}
+/** Simulação (previsão) e PUT (resultado real) da troca de serviços ofertados. */
+export interface ImpactoServicosOfertadosDTO {
+  servicosOfertados: ServicosOfertados[]
+  chamadosRemovidos: number
+  chamadosAdicionados: number
+  propostasRetiradas: number
 }
 export interface PerfilGuinchoPutDTO {
   nome: string

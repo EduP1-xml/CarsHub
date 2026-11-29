@@ -14,8 +14,7 @@ import {
 import { useAuth } from '../../context/AuthContext'
 import { useForm } from '../../hooks/useForm'
 import { useToast } from '../../context/ToastContext'
-import type { PerfilUsuarioDTO, ServicosOfertados } from '../../types/api'
-import { LABEL_SERVICOS_OFERTADOS, OPCOES_SERVICOS_OFERTADOS } from '../../utils/enums'
+import type { PerfilUsuarioDTO } from '../../types/api'
 import { extrairErro, mensagemDoErro } from '../../utils/erros'
 import { apenasAlfanumericos } from '../../utils/validacoes'
 import { formatarNota } from '../../utils/formatadores'
@@ -24,12 +23,11 @@ interface FormPerfil {
   nome: string
   telefone: string
   placa: string
-  servicosOfertados: ServicosOfertados[]
 }
 
 /**
  * F7/F28/F35 — GET /{ator}/perfil pré-carrega (PerfilUsuarioDTO); PUT exige nome+telefone
- * (mecânico: serviços não vazios; guincho: placa); PATCH parcial (vazio/nulo = não alterar).
+ * (guincho: placa; os serviços do mecânico ficam na página "Serviços ofertados"); PATCH parcial (vazio/nulo = não alterar).
  */
 export function AbaDados({ ator }: { ator: Ator }) {
   const { usuario, atualizarSessaoLocal } = useAuth()
@@ -38,14 +36,12 @@ export function AbaDados({ ator }: { ator: Ator }) {
     nome: '',
     telefone: '',
     placa: '',
-    servicosOfertados: [],
   })
   const [perfil, setPerfil] = useState<PerfilUsuarioDTO | null>(null)
   const [carregando, setCarregando] = useState(true)
   const [mensagem, setMensagem] = useState<string | null>(null)
   const [enviando, setEnviando] = useState<'PUT' | 'PATCH' | null>(null)
 
-  const ehMecanico = ator === 'mecanicos'
   const ehGuincho = ator === 'guinchos'
   const ehEntusiasta = ator === 'entusiastas'
 
@@ -55,7 +51,7 @@ export function AbaDados({ ator }: { ator: Ator }) {
       .then((resposta) => {
         if (cancelado) return
         setPerfil(resposta.data)
-        reset({ nome: resposta.data.nome, telefone: resposta.data.telefone, placa: '', servicosOfertados: [] })
+        reset({ nome: resposta.data.nome, telefone: resposta.data.telefone, placa: '' })
         atualizarSessaoLocal({ urlFotoPerfil: resposta.data.urlFotoPerfil ?? null })
       })
       .catch((erro) => {
@@ -84,10 +80,6 @@ export function AbaDados({ ator }: { ator: Ator }) {
       setMensagem('O telefone é obrigatório para a substituição completa.')
       return
     }
-    if (ehMecanico && modo === 'PUT' && valores.servicosOfertados.length === 0) {
-      setMensagem('A lista de serviços ofertados não pode ser vazia')
-      return
-    }
     if (ehGuincho && modo === 'PUT' && !valores.placa.trim()) {
       setMensagem('A placa é obrigatória')
       return
@@ -98,9 +90,6 @@ export function AbaDados({ ator }: { ator: Ator }) {
       let resposta: { data: string }
       if (modo === 'PUT') {
         const corpo: PerfilPut = { nome: valores.nome.trim(), telefone: valores.telefone.trim() } as PerfilPut
-        if (ehMecanico) {
-          ;(corpo as { servicosOfertados: ServicosOfertados[] }).servicosOfertados = valores.servicosOfertados
-        }
         if (ehGuincho) {
           ;(corpo as { placa: string }).placa = valores.placa.trim()
         }
@@ -109,9 +98,6 @@ export function AbaDados({ ator }: { ator: Ator }) {
         const corpo: PerfilPatch = {}
         if (valores.nome.trim()) corpo.nome = valores.nome.trim()
         if (valores.telefone.trim()) corpo.telefone = valores.telefone.trim()
-        if (ehMecanico && valores.servicosOfertados.length > 0) {
-          ;(corpo as { servicosOfertados?: ServicosOfertados[] }).servicosOfertados = valores.servicosOfertados
-        }
         if (ehGuincho && valores.placa.trim()) {
           ;(corpo as { placa?: string }).placa = valores.placa.trim()
         }
@@ -184,39 +170,6 @@ export function AbaDados({ ator }: { ator: Ator }) {
           />
         )}
 
-        {ehMecanico && (
-          <div className="campo-largo">
-            <span className="campo-rotulo">Serviços ofertados</span>
-            <div className="chips" style={{ marginTop: 6 }}>
-              {OPCOES_SERVICOS_OFERTADOS.map((servico) => {
-                const marcado = valores.servicosOfertados.includes(servico)
-                return (
-                  <label key={servico} className={`chip chip-clicavel${marcado ? ' chip-marcado' : ''}`}>
-                    <input
-                      type="checkbox"
-                      checked={marcado}
-                      onChange={() =>
-                        setValor(
-                          'servicosOfertados',
-                          marcado
-                            ? valores.servicosOfertados.filter((s) => s !== servico)
-                            : [...valores.servicosOfertados, servico],
-                        )
-                      }
-                      style={{ marginRight: 4 }}
-                    />
-                    {LABEL_SERVICOS_OFERTADOS[servico]}
-                  </label>
-                )
-              })}
-            </div>
-            <span className="campo-ajuda">
-              No PATCH, deixar em branco = manter os atuais; marcar = substituir a lista.
-            </span>
-            {errosCampos.servicosOfertados && <span className="campo-erro">{errosCampos.servicosOfertados}</span>}
-          </div>
-        )}
-
         <div className="campo-largo form-acoes">
           <Botao type="submit" carregando={enviando === 'PATCH'}>
             Salvar alterações (PATCH)
@@ -225,7 +178,7 @@ export function AbaDados({ ator }: { ator: Ator }) {
             variante="secundario"
             carregando={enviando === 'PUT'}
             onClick={(e) => void aoSalvar('PUT', undefined)}
-            title="Substituição completa: envia todos os campos (nome, telefone e, se aplicável, placa/serviços)"
+            title="Substituição completa: envia todos os campos (nome, telefone e, se aplicável, placa)"
           >
             Substituir tudo (PUT)
           </Botao>

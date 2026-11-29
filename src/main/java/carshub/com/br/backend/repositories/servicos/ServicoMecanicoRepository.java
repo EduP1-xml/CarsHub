@@ -2,6 +2,7 @@ package carshub.com.br.backend.repositories.servicos;
 
 import carshub.com.br.backend.models.entities.Mecanico;
 import carshub.com.br.backend.models.entities.servicos.ServicoMecanico;
+import carshub.com.br.backend.models.enums.mecanicos.ServicosOfertados;
 import carshub.com.br.backend.models.enums.servicos.StatusServico;
 import carshub.com.br.backend.utils.DistanciaGeografica;
 import org.springframework.data.domain.Page;
@@ -235,8 +236,10 @@ public interface ServicoMecanicoRepository extends JpaRepository<ServicoMecanico
                    s.dataHoraPendente = :dataHoraPendente
              WHERE s.id = :idServico
                AND s.status = :statusEsperado
+               AND s.mecanico = :mecanico
             """)
     int aceitarProposta(@Param("idServico") UUID idServico,
+                        @Param("mecanico") Mecanico mecanico,
                         @Param("dataHoraPendente") LocalDateTime dataHoraPendente,
                         @Param("statusNovo") StatusServico statusNovo,
                         @Param("statusEsperado") StatusServico statusEsperado);
@@ -308,4 +311,40 @@ public interface ServicoMecanicoRepository extends JpaRepository<ServicoMecanico
             """)
     int anonimizarComentariosFinalizados(@Param("limite") LocalDateTime limite,
                                          @Param("statusFinalizado") StatusServico statusFinalizado);
+
+    // ==================================================================
+    // TROCA DE SERVICOS OFERTADOS PELO MECANICO
+    // ==================================================================
+
+    /**
+     * Chamados abertos em que o mecanico ESTA na lista de elegiveis mas que pedem
+     * algum servico fora da nova lista dele: ele deixa de cobri-los.
+     */
+    @Query("""
+            SELECT s FROM ServicoMecanico s
+              JOIN s.mecanicosElegiveis m
+             WHERE m.id = :idMecanico
+               AND s.status IN :statuses
+               AND EXISTS (SELECT 1 FROM ServicoMecanico s2 JOIN s2.servicos x
+                            WHERE s2 = s AND x NOT IN :novosServicos)
+            """)
+    List<ServicoMecanico> buscarAbertosElegiveisNaoCobertos(@Param("idMecanico") UUID idMecanico,
+                                                            @Param("statuses") Collection<StatusServico> statuses,
+                                                            @Param("novosServicos") Collection<ServicosOfertados> novosServicos);
+
+    /**
+     * Chamados abertos em que o mecanico NAO esta na lista de elegiveis e cujos
+     * servicos pedidos estao TODOS na nova lista dele: ele passa a cobri-los.
+     */
+    @Query("""
+            SELECT s FROM ServicoMecanico s
+             WHERE s.status IN :statuses
+               AND NOT EXISTS (SELECT 1 FROM ServicoMecanico s2 JOIN s2.mecanicosElegiveis m
+                                WHERE s2 = s AND m.id = :idMecanico)
+               AND NOT EXISTS (SELECT 1 FROM ServicoMecanico s3 JOIN s3.servicos x
+                                WHERE s3 = s AND x NOT IN :novosServicos)
+            """)
+    List<ServicoMecanico> buscarAbertosNaoElegiveisCobertos(@Param("idMecanico") UUID idMecanico,
+                                                            @Param("statuses") Collection<StatusServico> statuses,
+                                                            @Param("novosServicos") Collection<ServicosOfertados> novosServicos);
 }
