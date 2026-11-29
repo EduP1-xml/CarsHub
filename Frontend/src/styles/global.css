@@ -288,17 +288,29 @@ body {
   top: 50%;
   right: 8px;
   transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
   background: none;
   border: none;
-  cursor: pointer;
-  font-size: 1.05rem;
-  padding: 4px 6px;
   border-radius: 6px;
-  line-height: 1;
+  color: var(--cor-texto-suave);
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
 }
 
 .campo-senha-olho:hover {
+  color: var(--cor-primaria);
   background: var(--cor-fundo, #f4f5f7);
+}
+
+.campo-senha-olho:focus-visible {
+  outline: 2px solid var(--cor-primaria);
+  outline-offset: 1px;
+  color: var(--cor-primaria);
 }
 
 .campo-erro {

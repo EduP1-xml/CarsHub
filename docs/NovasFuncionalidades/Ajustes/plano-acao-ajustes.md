@@ -6,7 +6,7 @@
 
 ## 1. Mecânico — página "Serviços Ofertados"
 
-> **Status:** implementado em 2026-11-28 (ainda sem commit). Teste: `ServicosOfertadosMecanicoIntegrationTest`.
+> **Status:** implementado e commitado em 2026-11-28 (248b996). Teste: `ServicosOfertadosMecanicoIntegrationTest`.
 
 ### Contexto
 Hoje os serviços do mecânico (`Mecanico.servicos`, tabela `ServicosOfertados_Mecanico`) são escolhidos no cadastro e editados em **Meu Perfil → Dados** (PUT/PATCH `/mecanicos/perfil`). Problemas:
@@ -130,3 +130,36 @@ Hoje os serviços do mecânico (`Mecanico.servicos`, tabela `ServicosOfertados_M
 5b. Corrida (teste manual com breakpoint ou duas sessões): segurar a transação do PUT no ponto da trava e aceitar a proposta pelo colecionador → o aceite espera; depois do commit, recebe "A solicitação mudou de estado". Na ordem inversa, o PUT recebe 409.
 6. Meu Perfil do mecânico não mostra mais os serviços; PUT/PATCH de perfil continuam funcionando só com nome/telefone.
 7. Cadastro de mecânico novo continua exigindo ao menos um serviço.
+
+---
+
+## 2. Login e senhas — mostrar/ocultar senha
+
+> **Status:** implementado em 2026-11-29. Só Frontend.
+
+### Contexto
+Só o cadastro (Etapa 1) tinha o botão de exibir/ocultar senha, e ele usava emojis (👁️ / 🙈). Os outros campos de senha não tinham o botão.
+
+Campos de senha da aplicação (todos usam `CampoTexto`, em `components/FormField.tsx`):
+
+| Tela | Arquivo |
+|---|---|
+| Login | `pages/Login/Login.tsx` |
+| Cadastro, etapa 1 | `pages/Cadastro/Etapa1.tsx` |
+| Perfil → Segurança (trocar senha logado) | `pages/Perfil/AbaSeguranca.tsx` |
+| Redefinir senha (esqueci a senha) | `pages/RecuperarSenha/RedefinirSenha.tsx` |
+
+### Decisões
+- O botão fica no componente: **todo `CampoTexto` com `type="password"` ganha o olho**. A prop opcional `olhoSenha` foi removida, então campos de senha criados depois já vêm com ele.
+- Emojis trocados por **ícones SVG inline** de traço fino (estilo Lucide/Feather), sem biblioteca nova. Senha oculta → olho ("Exibir senha"); senha visível → olho riscado ("Ocultar senha").
+- Acessibilidade: `aria-label`/`title`, `aria-pressed`, SVG com `aria-hidden`, contorno de foco pelo teclado. O botão é `type="button"`, então não envia o formulário.
+- Visual: cor `--cor-texto-suave`, hover e foco na `--cor-primaria`.
+
+### Arquivos
+- `Frontend/src/components/FormField.tsx`: `IconeOlho`, `IconeOlhoRiscado`; olho automático para `type="password"`.
+- `Frontend/src/pages/Cadastro/Etapa1.tsx`: removida a prop `olhoSenha`.
+- `Frontend/src/styles/global.css`: `.campo-senha-olho` (botão 32px centralizado, hover, `:focus-visible`).
+
+### Verificação
+1. `npm run build` no Frontend sem erros.
+2. Nas 4 telas: o clique alterna texto/oculto e troca o ícone; o clique não envia o formulário e Enter no campo continua enviando; Tab chega no botão com contorno visível; o ícone fica alinhado também com o campo em erro.

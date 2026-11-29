@@ -134,7 +134,6 @@ export function Etapa1({ aoConcluir }: Etapa1Props) {
             id="senha"
             rotulo="Senha"
             type="password"
-            olhoSenha
             obrigatorio
             autoComplete="new-password"
             value={valores.senha}
