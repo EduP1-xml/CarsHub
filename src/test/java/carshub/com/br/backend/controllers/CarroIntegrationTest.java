@@ -152,18 +152,25 @@ class CarroIntegrationTest extends TesteIntegracaoBase {
     }
 
     @Test
-    @DisplayName("carro com 3 arquivos no POST retorna 400 (limite de 2 fotos)")
-    void limiteDeDuasFotos400() throws Exception {
+    @DisplayName("carro aceita 5 fotos no POST; 6 arquivos retornam 422 (limite de app.fotos.maximo)")
+    void limiteDeCincoFotos() throws Exception {
         String sufixo = sufixoUnico();
         Entusiasta entusiasta = criarColecionador(repositorioEntusiasta, emailUnico("lim" + sufixo), cpfUnico());
 
-        mockMvc.perform(multipart(BASE).with(csrfToken())
-                        .file(new MockMultipartFile("dados", "", "application/json", corpoCarro(placaUnico()).getBytes()))
-                        .file(new MockMultipartFile("arquivos", "a.png", "image/png", new byte[]{1}))
-                        .file(new MockMultipartFile("arquivos", "b.png", "image/png", new byte[]{2}))
-                        .file(new MockMultipartFile("arquivos", "c.png", "image/png", new byte[]{3}))
-                        .header("Authorization", tokenDe(entusiasta)))
-                .andExpect(status().isBadRequest());
+        var cinco = multipart(BASE).file(new MockMultipartFile("dados", "", "application/json", corpoCarro(placaUnico()).getBytes()));
+        for (int i = 1; i <= 5; i++) {
+            cinco.file(new MockMultipartFile("arquivos", "f" + i + ".png", "image/png", new byte[]{(byte) i}));
+        }
+        mockMvc.perform(cinco.with(csrfToken()).header("Authorization", tokenDe(entusiasta)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.fotosCarro.length()").value(5));
+
+        var seis = multipart(BASE).file(new MockMultipartFile("dados", "", "application/json", corpoCarro(placaUnico()).getBytes()));
+        for (int i = 1; i <= 6; i++) {
+            seis.file(new MockMultipartFile("arquivos", "f" + i + ".png", "image/png", new byte[]{(byte) i}));
+        }
+        mockMvc.perform(seis.with(csrfToken()).header("Authorization", tokenDe(entusiasta)))
+                .andExpect(status().isUnprocessableEntity());
     }
 
     @Test

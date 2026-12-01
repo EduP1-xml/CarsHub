@@ -1,6 +1,8 @@
 package carshub.com.br.backend.exceptions;
 
+import carshub.com.br.backend.services.file.ValidadorFotos;
 import jakarta.validation.ConstraintViolationException;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -35,7 +37,10 @@ import java.util.stream.Collectors;
  */
 @RestControllerAdvice
 @Slf4j
+@RequiredArgsConstructor
 public class GlobalException {
+
+    private final ValidadorFotos validadorFotos;
 
     // ==================================================================
     // 400 - REQUISICAO MALFORMADA
@@ -120,10 +125,34 @@ public class GlobalException {
     // 413 - ARQUIVO GRANDE DEMAIS
     // ==================================================================
 
+    /**
+     * Limite do Tomcat no multipart: por foto (max-file-size) ou da requisicao
+     * inteira (max-request-size, barreira contra abuso -> mensagem generica).
+     */
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<String> arquivoMuitoGrande(MaxUploadSizeExceededException ex) {
-        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
-                .body("O arquivo enviado excede o tamanho máximo permitido (100MB).");
+        String mensagem = foiLimitePorArquivo(ex)
+                ? validadorFotos.mensagemFotoExcedida()
+                : ValidadorFotos.MENSAGEM_DADOS_EXCEDIDOS;
+        return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE).body(mensagem);
+    }
+
+    /** FOTOS: limites da aplicacao (foto, soma das fotos, parte "dados"). */
+    @ExceptionHandler(TamanhoExcedidoException.class)
+    public ResponseEntity<String> tamanhoExcedido(TamanhoExcedidoException ex) {
+        return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE).body(ex.getMessage());
+    }
+
+    private static boolean foiLimitePorArquivo(Throwable ex) {
+        for (Throwable causa = ex; causa != null; causa = causa.getCause()) {
+            if (causa.getClass().getSimpleName().contains("FileSizeLimitExceeded")) {
+                return true;
+            }
+            if (causa.getCause() == causa) {
+                break;
+            }
+        }
+        return false;
     }
 
     // ==================================================================

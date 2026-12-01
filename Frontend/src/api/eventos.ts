@@ -24,7 +24,7 @@ export function detalharEventoPublico(idEvento: string) {
 }
 
 // ---------- CRUD do organizador ----------
-/** POST /organizadores/eventos — multipart "dados" + "arquivos" (máx 3). 201 → EventoRespostaDTO. */
+/** POST /organizadores/eventos — multipart "dados" + "arquivos" (até MAX_FOTOS). 201 → EventoRespostaDTO. */
 export function criarEvento(dados: EventoRegistroDTO, arquivos: File[] = []) {
   const form = multipartComDados(dados)
   arquivos.forEach((arquivo) => form.append('arquivos', arquivo))
@@ -43,7 +43,7 @@ export function buscarMeuEvento(idEvento: string) {
   return api.get<EventoRespostaDTO>(`/organizadores/eventos/${idEvento}`)
 }
 
-/** PUT /organizadores/eventos/{id} — multipart "dados" (EventoPutDTO) + "arquivos" opcional (máx 3). */
+/** PUT /organizadores/eventos/{id} — multipart "dados" (EventoPutDTO) + "arquivos" opcional (até MAX_FOTOS). */
 export function substituirEvento(idEvento: string, dados: EventoPutDTO, arquivos: File[] = []) {
   const form = multipartComDados(dados)
   arquivos.forEach((arquivo) => form.append('arquivos', arquivo))

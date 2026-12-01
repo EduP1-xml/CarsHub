@@ -46,6 +46,7 @@ import {
   LABEL_TRACAO,
 } from '../../utils/enums'
 import { extrairErro, mensagemDoErro } from '../../utils/erros'
+import { MAX_FOTOS } from '../../utils/fotos'
 import { apenasAlfanumericos } from '../../utils/validacoes'
 
 interface FormCarro {
@@ -186,7 +187,7 @@ function formParaRegistro(v: FormCarro, fotosAtuais: string[] | null): CarroRegi
 }
 
 /**
- * F13 — cadastrar carro (POST multipart dados+arquivos, máx 2) e editar
+ * F13 — cadastrar carro (POST multipart dados+arquivos, até MAX_FOTOS) e editar
  * (PUT multipart dados+arquivos — substitui tudo; PATCH multipart dados+foto1/foto2 — troca slot a slot).
  * Faixas (400): ano = 1886 · cilindros 1..16 · litragem 0,049..15,000 · aro 8..32 · portas 1..5 · assentos 1..50.
  */
@@ -582,12 +583,12 @@ export function CarroForm() {
           ))}
         </div>
 
-        <h2>Fotos (máx. 2 — jpg/jpeg/png)</h2>
+        <h2>Fotos (até {MAX_FOTOS} — jpg/jpeg/png)</h2>
         {ehEdicao && original && (
           <>
             <div className="help-bloco">
               <strong>PATCH (salvar alterações):</strong> troque cada foto individualmente nos slots abaixo (foto1 =
-              posição 1, foto2 = posição 2). <strong>PUT (substituir tudo):</strong> selecione até 2 fotos novas que
+              posição 1, foto2 = posição 2). <strong>PUT (substituir tudo):</strong> selecione até {MAX_FOTOS} fotos novas que
               SUBSTITUEM todas as atuais; sem novas fotos, as URLs atuais são mantidas.
             </div>
             <div className="galeria" style={{ marginBottom: 12 }}>
@@ -623,7 +624,7 @@ export function CarroForm() {
           </>
         )}
         <UploadImagens
-          maximo={2}
+          maximo={MAX_FOTOS}
           arquivos={arquivos}
           aoMudar={setArquivos}
           urlsAtuais={ehEdicao && !arquivos.length ? original?.fotosCarro ?? [] : []}

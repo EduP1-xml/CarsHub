@@ -112,8 +112,13 @@ public class Evento {
     @JoinColumn(name = "organizadorEvento_Evento", referencedColumnName = "id_Usuario", nullable = false)
     private OrganizadorEvento organizadorEvento;
 
+    /**
+     * FOTOS: ate app.fotos.maximo, na ordem escolhida pelo organizador; a posicao 0 e a CAPA.
+     * A ordem fica gravada em ordemFoto_Evento (NormalizadorOrdemFotos a mantem 0..n-1).
+     */
     @ElementCollection
     @CollectionTable(name = "UrlFoto_Evento", joinColumns = @JoinColumn(name = "id_Evento"))
+    @OrderColumn(name = "ordemFoto_Evento")
     @Column(name = "urlFotoEvento_Evento")
     private List<String> urlFotoEvento;
 

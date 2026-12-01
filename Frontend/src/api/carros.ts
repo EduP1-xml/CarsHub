@@ -9,7 +9,7 @@ import type {
   PaginaRespostaDTO,
 } from '../types/api'
 
-/** POST /colecionador/carros — multipart "dados" + "arquivos" (opcional, máx 2). 201 → CarroRespostaDTO. */
+/** POST /colecionador/carros — multipart "dados" + "arquivos" (opcional, até MAX_FOTOS). 201 → CarroRespostaDTO. */
 export function registrarCarro(dados: CarroRegistroDTO, arquivos: File[] = []) {
   const form = multipartComDados(dados)
   arquivos.forEach((arquivo) => form.append('arquivos', arquivo))
@@ -28,7 +28,7 @@ export function buscarCarro(idCarro: string) {
   return api.get<CarroRespostaDTO>(`/colecionador/carros/${idCarro}`)
 }
 
-/** PUT /colecionador/carros/{id} — multipart "dados" + "arquivos" opcional (substitui todas; máx 2). */
+/** PUT /colecionador/carros/{id} — multipart "dados" + "arquivos" opcional (substitui todas; até MAX_FOTOS). */
 export function substituirCarro(idCarro: string, dados: CarroRegistroDTO, arquivos: File[] = []) {
   const form = multipartComDados(dados)
   arquivos.forEach((arquivo) => form.append('arquivos', arquivo))

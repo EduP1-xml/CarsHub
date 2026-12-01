@@ -11,9 +11,14 @@ spring:
     name: backend
   servlet:
     multipart:
-      # 1.5 UPLOADS: limite global elevado de 15MB para 100MB.
-      max-file-size: 100MB
-      max-request-size: 100MB
+      # FOTOS: limite POR FOTO (cada parte de arquivo do multipart).
+      max-file-size: ${UPLOAD_MAX_FOTO}
+      # FOTOS: teto da requisicao multipart INTEIRA (fotos + parte "dados").
+      # Deve ser a soma de UPLOAD_MAX_TOTAL_FOTOS + LIMITE_DADOS_REQUISICAO
+      # (100MB + 1MB = 101MB). E a ultima barreira do Tomcat contra abuso; a
+      # soma das fotos e a parte "dados" sao limitadas separadamente pela
+      # aplicacao (LimiteTamanhoMultipartInterceptor).
+      max-request-size: ${UPLOAD_MAX_REQUISICAO}
 
   mail:
     host: smtp.gmail.com
@@ -57,6 +62,16 @@ spring:
 app:
   upload:
     dir: ${APP_UPLOAD_DIR}
+  # FOTOS: regras unicas para carro, evento e clube (o frontend espelha em utils/fotos.ts).
+  fotos:
+    # Quantidade maxima de fotos por carro/evento/clube.
+    maximo: ${FOTOS_MAXIMO}
+    # Soma maxima das fotos de UM envio (so as fotos; a parte "dados" nao entra).
+    tamanho-maximo-total: ${UPLOAD_MAX_TOTAL_FOTOS}
+  # Teto contra abuso para os DADOS da requisicao: corpo JSON comum e parte
+  # "dados" do multipart. Uso normal fica em poucos KB.
+  requisicao:
+    limite-dados: ${LIMITE_DADOS_REQUISICAO}
   # SPRINT 6 (11.1): JWT access + refresh. O segredo vem SEMPRE do ambiente
   # (JWT_SEGREDO) — a aplicacao NAO inicia sem ele (fail-fast no ServicoJwt).
   seguranca:

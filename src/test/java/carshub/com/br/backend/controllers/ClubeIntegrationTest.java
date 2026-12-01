@@ -182,7 +182,7 @@ class ClubeIntegrationTest extends TesteIntegracaoBase {
     }
 
     @Test
-    @DisplayName("criar clube com 5 fotos funciona; 6 fotos -> 400")
+    @DisplayName("criar clube com 5 fotos funciona; 6 fotos -> 422")
     void limiteDeFotosNaCriacao() throws Exception {
         MockMultipartHttpServletRequestBuilder cincoFotos = multipart(BASE);
         cincoFotos.file(dados(corpoClube("Cinco " + sufixo, filtroFuscas())));
@@ -199,11 +199,11 @@ class ClubeIntegrationTest extends TesteIntegracaoBase {
             seisFotos.file(foto(i));
         }
         mockMvc.perform(seisFotos.with(csrfToken()).header("Authorization", tokenDe(admin)))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isUnprocessableEntity());
     }
 
     @Test
-    @DisplayName("PUT com 6 arquivos ou 6 URLs no JSON -> 400")
+    @DisplayName("PUT com 6 arquivos ou 6 URLs no JSON -> 422")
     void limiteDeFotosNaEdicao() throws Exception {
         UUID idClube = criarClubeFuscas();
 
@@ -213,14 +213,14 @@ class ClubeIntegrationTest extends TesteIntegracaoBase {
             seisArquivos.file(foto(i));
         }
         mockMvc.perform(seisArquivos.with(csrfToken()).header("Authorization", tokenDe(admin)))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isUnprocessableEntity());
 
         String seisUrls = """
                 {"nome":"Fuscas %s","descricao":"x","filtro":%s,"fotosClube":["a","b","c","d","e","f"]}
                 """.formatted(sufixo, filtroFuscas()).trim();
         mockMvc.perform(multipart(HttpMethod.PUT, BASE + "/{id}", idClube).file(dados(seisUrls))
                         .with(csrfToken()).header("Authorization", tokenDe(admin)))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isUnprocessableEntity());
     }
 
     @Test

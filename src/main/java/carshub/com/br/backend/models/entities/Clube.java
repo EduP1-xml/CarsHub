@@ -70,9 +70,14 @@ public class Clube {
     @JoinColumn(name = "idFiltroCarro_Clube", nullable = false, unique = true)
     private FiltroCarro filtroCarro;
 
-    /** 0 a 5 fotos; o limite e validado no ClubeService, como as fotos do Evento. */
+    /**
+     * FOTOS: 0 a app.fotos.maximo (ValidadorFotos), na ordem escolhida pelo admin;
+     * a posicao 0 e a CAPA. A ordem fica gravada em ordemFoto_Clube
+     * (NormalizadorOrdemFotos a mantem 0..n-1).
+     */
     @ElementCollection
     @CollectionTable(name = "FotosClube_Clube", joinColumns = @JoinColumn(name = "idClube_Clube"))
+    @OrderColumn(name = "ordemFoto_Clube")
     @Column(name = "urlFotoClube_Clube")
     private List<String> fotosClube = new ArrayList<>();
 }

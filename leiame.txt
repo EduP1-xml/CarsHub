@@ -76,6 +76,12 @@ faz, caso precise ajustar:
       Configurações operacionais (uploads, prazos, rate limiting e LGPD).
       Não precisam de ajuste.
 
+  FOTOS_MAXIMO, UPLOAD_MAX_FOTO, UPLOAD_MAX_TOTAL_FOTOS,
+  LIMITE_DADOS_REQUISICAO, UPLOAD_MAX_REQUISICAO
+      Regras das fotos: até 5 fotos por carro/evento/clube, até 20MB por
+      foto, até 100MB somando as fotos de um envio e teto de 1MB para os
+      dados do formulário (proteção contra abuso). Não precisam de ajuste.
+
 IMPORTANTE: a aplicação NÃO inicia sem as variáveis do .env (não há
 valores hardcoded no código). No modo Docker o compose injeta tudo
 sozinho; no modo manual você precisa carregá-las (passos na Opção B).
@@ -212,7 +218,9 @@ Observações do modo manual:
      (comportamento proposital).
   5) Uploads de fotos: no modo Docker ficam no RustFS
      (console em http://localhost:9001); no modo manual, na pasta
-     uploads/ do projeto.
+     uploads/ do projeto. Toda imagem é comprimida no navegador antes
+     do envio (no máximo 1920px, JPEG), então uma foto de celular de
+     3 a 8 MB chega ao servidor com cerca de 0,5 a 1,5 MB.
 
 ---------------------------------------------------------------------
 6. TESTES AUTOMATIZADOS (opcional)

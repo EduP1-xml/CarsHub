@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Alerta } from '../Alerta'
 import { Botao } from '../Botao'
-import { validarImagemLocal } from '../../api/client'
+import { ACEITAR_IMAGENS, prepararFoto } from '../../utils/fotos'
 import type { ServicoRespostaDTO } from '../../types/api'
 import { mensagemDoErro } from '../../utils/erros'
 
@@ -21,22 +21,25 @@ interface SecaoFotoInicialProps {
 export function SecaoFotoInicial({ servico, aoEnviar, enviando, mensagem }: SecaoFotoInicialProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [erroLocal, setErroLocal] = useState<string | null>(null)
+  const [preparando, setPreparando] = useState(false)
 
   async function aoSelecionar(lista: FileList | null) {
-    const arquivo = lista?.[0]
-    if (!arquivo) return
-    const invalido = validarImagemLocal(arquivo)
-    if (invalido) {
-      setErroLocal(invalido)
+    const original = lista?.[0]
+    if (inputRef.current) inputRef.current.value = ''
+    if (!original) return
+    setErroLocal(null)
+    // Toda imagem é comprimida no navegador antes do envio (utils/comprimirImagem.ts).
+    setPreparando(true)
+    const { arquivo, erro } = await prepararFoto(original)
+    setPreparando(false)
+    if (erro || !arquivo) {
+      setErroLocal(erro)
       return
     }
-    setErroLocal(null)
     try {
       await aoEnviar(arquivo)
-    } catch (erro) {
-      setErroLocal(mensagemDoErro(erro))
-    } finally {
-      if (inputRef.current) inputRef.current.value = ''
+    } catch (falha) {
+      setErroLocal(mensagemDoErro(falha))
     }
   }
 
@@ -55,13 +58,13 @@ export function SecaoFotoInicial({ servico, aoEnviar, enviando, mensagem }: Seca
         </div>
       ) : (
         <div className="form-acoes">
-          <Botao carregando={enviando} onClick={() => inputRef.current?.click()}>
+          <Botao carregando={enviando || preparando} onClick={() => inputRef.current?.click()}>
             Enviar foto inicial
           </Botao>
           <input
             ref={inputRef}
             type="file"
-            accept="image/jpeg,image/png,.jpg,.jpeg,.png"
+            accept={ACEITAR_IMAGENS}
             hidden
             onChange={(e) => void aoSelecionar(e.target.files)}
           />

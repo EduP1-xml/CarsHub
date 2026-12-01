@@ -19,6 +19,7 @@ import carshub.com.br.backend.repositories.OrganizadorEventoRepository;
 import carshub.com.br.backend.services.clubes.CarregadorFiltroCarro;
 import carshub.com.br.backend.services.clubes.FiltroCarroMapper;
 import carshub.com.br.backend.services.file.FileStorageService;
+import carshub.com.br.backend.services.file.ValidadorFotos;
 import carshub.com.br.backend.services.geocodificacao.GeocodificacaoService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -56,6 +57,7 @@ public class EventoService {
     private final FileStorageService servicoArmazenamentoArquivo;
     private final GeocodificacaoService servicoGeocodificacao;
     private final CarregadorFiltroCarro carregadorFiltroCarro;
+    private final ValidadorFotos validadorFotos;
 
     @Transactional
     public EventoRespostaDTO criarEvento(EventoRegistroDTO dados, List<MultipartFile> arquivos, UUID idOrganizador) {
@@ -64,9 +66,7 @@ public class EventoService {
         OrganizadorEvento organizador = repositorioOrganizador.findById(idOrganizador)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Sessão inválida: Organizador não encontrado."));
 
-        if (arquivos != null && arquivos.size() > 3) {
-            throw new IllegalArgumentException("É permitido enviar no máximo 3 fotos por evento.");
-        }
+        validadorFotos.validarQuantidade((int) ValidadorFotos.contarArquivos(arquivos));
 
         Evento evento = new Evento();
         mapearRegistroDtoParaEntidade(evento, dados);
@@ -84,6 +84,7 @@ public class EventoService {
                 }
             }
         }
+        servicoArmazenamentoArquivo.excluirSeTransacaoFalhar(urlsFotos);
         evento.setUrlFotoEvento(urlsFotos);
 
         Evento eventoSalvo = repositorioEvento.save(evento);
@@ -241,6 +242,8 @@ public class EventoService {
     @Transactional
     public void excluirEvento(UUID idEvento, UUID idOrganizador) {
         Evento evento = verificarPropriedadeDoEvento(idEvento, idOrganizador);
+        // FOTOS: os arquivos do evento saem do storage depois do commit da exclusao.
+        servicoArmazenamentoArquivo.excluirDepoisDoCommit(evento.getUrlFotoEvento());
         repositorioEvento.delete(evento);
     }
 
@@ -373,14 +376,12 @@ public class EventoService {
 
     /**
      * AVISO 7.9: PUT/PATCH multipart substituem as fotos quando ha arquivos
-     * (maximo 3). Sem arquivos, vale a lista de URLs vinda no JSON (ou as
+     * (maximo em app.fotos.maximo). Sem arquivos, vale a lista de URLs vinda no JSON (ou as
      * fotos atuais, no PATCH).
      */
     private void substituirFotosSeHouverArquivos(Evento evento, List<MultipartFile> arquivos, List<String> urlsDoJson, UUID idOrganizador) {
         if (arquivos != null && !arquivos.isEmpty()) {
-            if (arquivos.size() > 3) {
-                throw new IllegalArgumentException("É permitido enviar no máximo 3 fotos por evento.");
-            }
+            validadorFotos.validarQuantidade((int) ValidadorFotos.contarArquivos(arquivos));
 
             List<String> urlsFotos = new ArrayList<>();
             for (MultipartFile arquivo : arquivos) {
@@ -388,14 +389,13 @@ public class EventoService {
                     urlsFotos.add(servicoArmazenamentoArquivo.salvarArquivo(arquivo, "organizador", idOrganizador));
                 }
             }
+            servicoArmazenamentoArquivo.excluirSeTransacaoFalhar(urlsFotos);
             evento.setUrlFotoEvento(urlsFotos);
             return;
         }
 
         if (urlsDoJson != null) {
-            if (urlsDoJson.size() > 3) {
-                throw new IllegalArgumentException("É permitido enviar no máximo 3 fotos por evento.");
-            }
+            validadorFotos.validarQuantidade(urlsDoJson.size());
             evento.setUrlFotoEvento(urlsDoJson);
         }
     }

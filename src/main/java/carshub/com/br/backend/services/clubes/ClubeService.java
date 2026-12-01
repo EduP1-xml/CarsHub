@@ -28,6 +28,7 @@ import carshub.com.br.backend.repositories.MembroClubeRepository;
 import carshub.com.br.backend.services.CarroService;
 import carshub.com.br.backend.services.CatalogoEventoService;
 import carshub.com.br.backend.services.file.FileStorageService;
+import carshub.com.br.backend.services.file.ValidadorFotos;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -62,9 +63,6 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ClubeService {
 
-    /** Limite de fotos por clube (validado aqui, como no EventoService). */
-    private static final int maximoFotosPorClube = 5;
-
     private final ClubeRepository repositorioClube;
     private final MembroClubeRepository repositorioMembro;
     private final EntusiastaRepository repositorioEntusiasta;
@@ -73,6 +71,7 @@ public class ClubeService {
     private final FileStorageService servicoArmazenamentoArquivo;
     private final CarregadorFiltroCarro carregadorFiltro;
     private final CatalogoEventoService servicoCatalogoEvento;
+    private final ValidadorFotos validadorFotos;
 
     // ==================================================================
     // CRUD DO CLUBE
@@ -158,6 +157,8 @@ public class ClubeService {
     public void excluirClube(UUID idClube, UUID idEntusiasta) {
         Clube clube = buscarClube(idClube);
         exigirAdministrador(clube, idEntusiasta);
+        // FOTOS: os arquivos do clube saem do storage depois do commit da exclusao.
+        servicoArmazenamentoArquivo.excluirDepoisDoCommit(clube.getFotosClube());
         repositorioClube.delete(clube);
     }
 
@@ -549,10 +550,8 @@ public class ClubeService {
         return texto == null || texto.isBlank() ? null : texto.trim();
     }
 
-    private static void validarQuantidadeDeFotos(List<MultipartFile> arquivos) {
-        if (arquivos != null && arquivos.size() > maximoFotosPorClube) {
-            throw new IllegalArgumentException("É permitido enviar no máximo 5 fotos por clube.");
-        }
+    private void validarQuantidadeDeFotos(List<MultipartFile> arquivos) {
+        validadorFotos.validarQuantidade((int) ValidadorFotos.contarArquivos(arquivos));
     }
 
     private List<String> salvarFotos(List<MultipartFile> arquivos, UUID idEntusiasta) {
@@ -564,6 +563,7 @@ public class ClubeService {
                 }
             }
         }
+        servicoArmazenamentoArquivo.excluirSeTransacaoFalhar(urls);
         return urls;
     }
 
@@ -578,9 +578,7 @@ public class ClubeService {
             return;
         }
         if (urlsDoJson != null) {
-            if (urlsDoJson.size() > maximoFotosPorClube) {
-                throw new IllegalArgumentException("É permitido enviar no máximo 5 fotos por clube.");
-            }
+            validadorFotos.validarQuantidade(urlsDoJson.size());
             clube.setFotosClube(new ArrayList<>(urlsDoJson));
         }
     }

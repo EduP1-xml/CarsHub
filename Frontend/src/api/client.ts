@@ -244,17 +244,8 @@ export function multipartComDados(dados: object): FormData {
   return formData
 }
 
-/** Pré-validação de imagem (espelho de UX; a regra final é do backend — 415/413/400). */
-export function validarImagemLocal(arquivo: File): string | null {
-  const extensao = arquivo.name.toLowerCase().split('.').pop() ?? ''
-  if (!['jpg', 'jpeg', 'png'].includes(extensao)) {
-    return 'Formato de arquivo inválido. Por favor, envie apenas imagens (JPG, JPEG ou PNG).'
-  }
-  if (arquivo.size > 100 * 1024 * 1024) {
-    return 'O arquivo excede o limite de 100MB.'
-  }
-  if (arquivo.name.includes('..')) {
-    return 'Nome de arquivo inválido.'
-  }
-  return null
-}
+/**
+ * Pré-validação de UMA imagem: a regra fica em utils/fotos.ts (limites únicos de
+ * fotos do frontend). Reexportada aqui para os pontos que já a importavam.
+ */
+export { validarImagemLocal } from '../utils/fotos'

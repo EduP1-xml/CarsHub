@@ -3,6 +3,7 @@ package carshub.com.br.backend.config;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -14,9 +15,19 @@ import java.util.List;
 public class WebConfig implements WebMvcConfigurer {
 
     private final UsuarioAutenticadoArgumentResolver resolverUsuario;
+    private final LimiteTamanhoMultipartInterceptor limiteTamanhoMultipart;
 
-    public WebConfig(UsuarioAutenticadoArgumentResolver resolverUsuario) {
+    public WebConfig(UsuarioAutenticadoArgumentResolver resolverUsuario,
+                     LimiteTamanhoMultipartInterceptor limiteTamanhoMultipart) {
         this.resolverUsuario = resolverUsuario;
+        this.limiteTamanhoMultipart = limiteTamanhoMultipart;
+    }
+
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+        // FOTOS: limites de tamanho (cada foto, soma das fotos e parte "dados")
+        // em todo envio multipart.
+        registry.addInterceptor(limiteTamanhoMultipart);
     }
 
     @Value("${app.upload.dir:uploads}")

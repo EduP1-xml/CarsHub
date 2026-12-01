@@ -19,9 +19,22 @@ spring:
     username: root
     password: root
 
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 101MB
+
 app:
   upload:
     dir: uploads
+  # FOTOS: a quantidade e a de producao; os tamanhos sao REDUZIDOS para os
+  # testes de 413 nao precisarem montar 100MB em memoria (o MockMvc nao passa
+  # pelo limite do Tomcat, so pelos limites da aplicacao).
+  fotos:
+    maximo: 5
+    tamanho-maximo-total: 2MB
+  requisicao:
+    limite-dados: 64KB
   seguranca:
     jwt:
       segredo: segredo-de-teste-integracao-carshub-com-mais-de-32-caracteres

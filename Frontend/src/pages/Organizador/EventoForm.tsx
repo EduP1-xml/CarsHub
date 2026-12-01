@@ -23,6 +23,7 @@ import { useForm } from '../../hooks/useForm'
 import { useToast } from '../../context/ToastContext'
 import type { EventoPatchDTO, EventoRegistroDTO, EventoRespostaDTO, FiltroCarroDTO } from '../../types/api'
 import { extrairErro, mensagemDoErro } from '../../utils/erros'
+import { MAX_FOTOS } from '../../utils/fotos'
 import { apenasDigitos, paraInputDatetimeLocal, paraIsoLocalDateTime } from '../../utils/validacoes'
 
 interface FormEvento {
@@ -97,7 +98,7 @@ function formParaRegistro(v: FormEvento, filtroCarro: FiltroCarroDTO): EventoReg
 }
 
 /**
- * F29 — criar evento (POST multipart dados+arquivos, máx 3; geocodificação bloqueante
+ * F29 — criar evento (POST multipart dados+arquivos, até MAX_FOTOS; geocodificação bloqueante
  * antes do upload; datas @Future; fim > início → 422). Sucesso 201 já inclui as fotos.
  * F31 — editar: PUT (multipart; regeocodifica SÓ se o endereço mudou) / PATCH (Bean
  * Validation completo, campos vazios = não alterar). Mudar dataHoraInicio de evento já
@@ -235,7 +236,7 @@ export function EventoForm() {
     }
   }
 
-  /** PUT: substituição completa; fotos novas (arquivos, máx 3) substituem todas. */
+  /** PUT: substituição completa; fotos novas (arquivos, até MAX_FOTOS) substituem todas. */
   async function aoSalvarCompleto() {
     if (!idEvento || !original) return
     setMensagem(null)
@@ -423,9 +424,9 @@ export function EventoForm() {
         </div>
         <FiltroCarroForm valor={filtro} aoMudar={setFiltro} idBase="evento" />
 
-        <h2>Fotos (máx. 3 — jpg/jpeg/png)</h2>
+        <h2>Fotos (até {MAX_FOTOS} — jpg/jpeg/png)</h2>
         <UploadImagens
-          maximo={3}
+          maximo={MAX_FOTOS}
           arquivos={arquivos}
           aoMudar={setArquivos}
           urlsAtuais={ehEdicao && arquivos.length === 0 ? original?.urlFotoEvento ?? [] : []}

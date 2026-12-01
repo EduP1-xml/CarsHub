@@ -18,6 +18,7 @@ import {
 import { useToast } from '../../context/ToastContext'
 import type { ClubeRespostaDTO } from '../../types/api'
 import { extrairErro, mensagemDoErro } from '../../utils/erros'
+import { MAX_FOTOS } from '../../utils/fotos'
 
 /**
  * Criar (POST multipart) / editar (PUT multipart, só o admin) um clube.
@@ -154,9 +155,9 @@ export function ClubeForm() {
         </div>
 
         <div className="form-secao">
-          <h2>Fotos do clube (até 5 — jpg/jpeg/png)</h2>
+          <h2>Fotos do clube (até {MAX_FOTOS} — jpg/jpeg/png)</h2>
           <UploadImagens
-            maximo={5}
+            maximo={MAX_FOTOS}
             arquivos={arquivos}
             aoMudar={setArquivos}
             urlsAtuais={ehEdicao && arquivos.length === 0 ? original?.fotosClube ?? [] : []}

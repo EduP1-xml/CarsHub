@@ -66,15 +66,9 @@ public class GuinchoController {
     public ResponseEntity<String> enviarFotoPerfil(
             @UsuarioAutenticado UUID id,
             @RequestParam("arquivo") MultipartFile arquivo) {
-        try {
-            String uriDownloadArquivo = servicoArmazenamentoArquivo.salvarFotoPerfil(id, arquivo);
-            return ResponseEntity.status(HttpStatus.CREATED).body(uriDownloadArquivo);
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.notFound().build();
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body("Erro ao salvar imagem: " + e.getMessage());
-        }
+        // Erros (formato 415, nome 400, tamanho 413, usuario 404) seguem para o GlobalException.
+        String uriDownloadArquivo = servicoArmazenamentoArquivo.salvarFotoPerfil(id, arquivo);
+        return ResponseEntity.status(HttpStatus.CREATED).body(uriDownloadArquivo);
     }
 
     @PostMapping("/senha/solicitar-codigo")

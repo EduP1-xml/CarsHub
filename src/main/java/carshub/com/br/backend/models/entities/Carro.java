@@ -160,8 +160,13 @@ public class Carro {
     @JoinColumn(name = "idColecionador_Carro", referencedColumnName = "id_Colecionador", nullable = false)
     private Colecionador colecionador;
 
+    /**
+     * FOTOS: ate app.fotos.maximo, na ordem escolhida pelo dono; a posicao 0 e a CAPA.
+     * A ordem fica gravada em ordemFoto_Carro (NormalizadorOrdemFotos a mantem 0..n-1).
+     */
     @ElementCollection
     @CollectionTable(name = "FotosCarro_Carro", joinColumns = @JoinColumn(name = "idCarro_Carro"))
+    @OrderColumn(name = "ordemFoto_Carro")
     @Column(name = "fotosCarro_Carro")
     private List<String> fotosCarro;
 }

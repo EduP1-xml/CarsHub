@@ -16,6 +16,7 @@ import carshub.com.br.backend.repositories.CarroRepository;
 import carshub.com.br.backend.repositories.EntusiastaRepository;
 import carshub.com.br.backend.repositories.MembroClubeRepository;
 import carshub.com.br.backend.services.file.FileStorageService;
+import carshub.com.br.backend.services.file.ValidadorFotos;
 import carshub.com.br.backend.services.clubes.CarregadorFiltroCarro;
 import carshub.com.br.backend.services.clubes.CompatibilidadeFiltro;
 import lombok.RequiredArgsConstructor;
@@ -38,6 +39,7 @@ public class CarroService {
     private final FileStorageService fileStorageService;
     private final MembroClubeRepository membroClubeRepository;
     private final CarregadorFiltroCarro carregadorFiltroCarro;
+    private final ValidadorFotos validadorFotos;
 
 
     // POST: Criar Carro
@@ -48,9 +50,7 @@ public class CarroService {
         }
         Entusiasta proprietario = entusiastaRepository.findById(entusiastaId).orElseThrow(() -> new RecursoNaoEncontradoException("Sessão inválida: Proprietário não encontrado."));
 
-        if (arquivos != null && arquivos.size() > 2) {
-            throw new IllegalArgumentException("É permitido enviar no máximo 2 fotos por carro.");
-        }
+        validadorFotos.validarQuantidade((int) ValidadorFotos.contarArquivos(arquivos));
 
         proprietario.criaGaragem();
         entusiastaRepository.save(proprietario);
@@ -70,7 +70,9 @@ public class CarroService {
         }
         // F13: urlFotoCarro deixou de ser obrigatoria — quando nao ha arquivos
         // multipart, valem as URLs enviadas no JSON (compatibilidade).
+        fileStorageService.excluirSeTransacaoFalhar(todasAsUrls);
         if (todasAsUrls.isEmpty() && dto.urlFotoCarro() != null) {
+            validadorFotos.validarQuantidade(dto.urlFotoCarro().size());
             todasAsUrls.addAll(dto.urlFotoCarro());
         }
         carro.setFotosCarro(todasAsUrls);
@@ -113,9 +115,7 @@ public class CarroService {
             throw new PlacaJaCadastradaException("A nova placa informada já está registrada em outro veículo.");
         }
 
-        if (arquivos != null && arquivos.size() > 2) {
-            throw new IllegalArgumentException("É permitido enviar no máximo 2 fotos por carro.");
-        }
+        validadorFotos.validarQuantidade((int) ValidadorFotos.contarArquivos(arquivos));
 
         mapearRegistroDtoParaEntidade(carro, dto);
 
@@ -128,9 +128,11 @@ public class CarroService {
                     urls.add(fileStorageService.salvarArquivo(arquivo, "colecionador", entusiastaId));
                 }
             }
+            fileStorageService.excluirSeTransacaoFalhar(urls);
             carro.setFotosCarro(urls);
         }
         else if (dto.urlFotoCarro() != null) {
+            validadorFotos.validarQuantidade(dto.urlFotoCarro().size());
             carro.setFotosCarro(dto.urlFotoCarro());
         }
 
@@ -180,13 +182,11 @@ public class CarroService {
         if (dto.arCondicionado() != null) carro.setArCondicionado(dto.arCondicionado());
         if (dto.tetoSolar() != null) carro.setTetoSolar(dto.tetoSolar());
 
-        // AVISO 7.8: fotos trocadas uma a uma (foto1/foto2), validando o limite de 2.
+        // AVISO 7.8: fotos trocadas uma a uma (foto1/foto2), validando o limite (ValidadorFotos).
         List<String> fotos = new ArrayList<>(carro.getFotosCarro() != null ? carro.getFotosCarro() : List.of());
         aplicarFotoNoSlot(fotos, 1, foto1, entusiastaId);
         aplicarFotoNoSlot(fotos, 2, foto2, entusiastaId);
-        if (fotos.size() > 2) {
-            throw new IllegalArgumentException("É permitido enviar no máximo 2 fotos por carro.");
-        }
+        validadorFotos.validarQuantidade(fotos.size());
         carro.setFotosCarro(fotos);
 
         Carro carroAtualizado = carroRepository.save(carro);
@@ -206,6 +206,9 @@ public class CarroService {
         for (Object[] vinculo : membroClubeRepository.buscarVinculosDoCarro(carroId)) {
             ((MembroClube) vinculo[0]).getCarrosVinculados().removeIf(vinculado -> vinculado.getId().equals(carroId));
         }
+
+        // FOTOS: os arquivos do carro saem do storage depois do commit da exclusao.
+        fileStorageService.excluirDepoisDoCommit(carro.getFotosCarro());
 
         proprietario.getColecionador().getCarros().remove(carro); // desassocia ANTES de deletar
         carroRepository.delete(carro);

@@ -2,6 +2,7 @@ package carshub.com.br.backend.services.file;
 
 import carshub.com.br.backend.exceptions.FormatoImagemInvalidoException;
 import carshub.com.br.backend.exceptions.NomeArquivoInvalidoException;
+import carshub.com.br.backend.exceptions.RecursoNaoEncontradoException;
 import carshub.com.br.backend.models.entities.Guincho;
 import carshub.com.br.backend.models.entities.Mecanico;
 import carshub.com.br.backend.models.entities.Usuario;
@@ -12,6 +13,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
@@ -21,6 +25,7 @@ import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadBucketRequest;
 import software.amazon.awssdk.services.s3.model.PutBucketPolicyRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
@@ -32,6 +37,10 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Collection;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -43,7 +52,10 @@ import java.util.UUID;
  *    esta configurado; sem configuracao, cai no disco local (uploads/) como antes;
  *  - estrutura de pastas: uploads/{tipoUsuario}/{idUsuario}/{nomeFoto} para cada
  *    endpoint que registra foto (colecionador/mecanico/guincho/organizador/
- *    entusiasta = o DONO do arquivo).
+ *    entusiasta = o DONO do arquivo);
+ *  - FOTOS (orfaos): o arquivo de uma foto removida/trocada ou de uma entidade
+ *    excluida e apagado do storage DEPOIS do commit (excluirDepoisDoCommit); se
+ *    a transacao falhar, sao os uploads novos que saem (excluirSeTransacaoFalhar).
  */
 @Service
 @Slf4j
@@ -194,6 +206,14 @@ public class FileStorageService {
                 """.formatted(s3Bucket);
     }
 
+    /** Base publica das fotos no S3 (sem barra no fim). */
+    private String baseUrlS3() {
+        String base = (s3UrlBase != null && !s3UrlBase.isBlank())
+                ? s3UrlBase
+                : s3Endpoint + "/" + s3Bucket;
+        return base.replaceAll("/+$", "");
+    }
+
     /** Grava o arquivo no storage ativo e devolve a URI publica de acesso. */
     private String gravarArquivo(String caminhoRelativo, MultipartFile arquivo) {
         if (s3Ativo()) {
@@ -208,11 +228,7 @@ public class FileStorageService {
                 throw new RuntimeException("Erro ao salvar arquivo no storage.", e);
             }
 
-            String base = (s3UrlBase != null && !s3UrlBase.isBlank())
-                    ? s3UrlBase
-                    : s3Endpoint + "/" + s3Bucket;
-
-            return base.replaceAll("/+$", "") + "/" + RAIZ_STORAGE + "/" + caminhoRelativo;
+            return baseUrlS3() + "/" + RAIZ_STORAGE + "/" + caminhoRelativo;
         }
 
         try {
@@ -296,9 +312,10 @@ public class FileStorageService {
      * devolve a URI publica de acesso. A pasta usa o tipo do DONO
      * (colecionador/mecanico/guincho/organizador/entusiasta).
      */
+    @Transactional
     public String salvarFotoPerfil(UUID id, MultipartFile arquivo) {
         Usuario usuario = repositorioUsuario.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Usuário não encontrado."));
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Usuário não encontrado."));
 
         String nomeOriginal = obterNomeSeguro(arquivo);
         exigirFormatoDeImagem(nomeOriginal);
@@ -307,10 +324,127 @@ public class FileStorageService {
         String caminhoRelativo = pastaDoUsuario(usuario) + "/" + id + "/" + nomeArquivo;
 
         String uriDownloadArquivo = gravarArquivo(caminhoRelativo, arquivo);
+        excluirSeTransacaoFalhar(List.of(uriDownloadArquivo));
 
+        // A foto de perfil continua sendo UMA: a anterior sai do storage apos o commit.
+        String fotoAnterior = usuario.getUrlFotoPerfil();
         usuario.setUrlFotoPerfil(uriDownloadArquivo);
         repositorioUsuario.save(usuario);
+        if (fotoAnterior != null && !fotoAnterior.isBlank()) {
+            excluirDepoisDoCommit(List.of(fotoAnterior));
+        }
 
         return uriDownloadArquivo;
+    }
+
+    // --- EXCLUSAO (FOTOS ORFAS) ---
+
+    /**
+     * Apaga do storage os arquivos destas URLs DEPOIS do commit da transacao
+     * atual (se o commit nao acontecer, nada e apagado). Fora de transacao, apaga
+     * na hora. URLs que nao sao do proprio storage sao ignoradas.
+     */
+    public void excluirDepoisDoCommit(Collection<String> urls) {
+        List<String> alvo = urls == null ? List.of() : urls.stream().filter(Objects::nonNull).toList();
+        if (alvo.isEmpty()) {
+            return;
+        }
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            alvo.forEach(this::excluirPorUrl);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                alvo.forEach(FileStorageService.this::excluirPorUrl);
+            }
+        });
+    }
+
+    /**
+     * Uploads feitos dentro da transacao atual: se ela for desfeita (erro depois
+     * do upload), os arquivos recem-gravados sao apagados para nao virarem orfaos.
+     */
+    public void excluirSeTransacaoFalhar(Collection<String> urls) {
+        List<String> alvo = urls == null ? List.of() : urls.stream().filter(Objects::nonNull).toList();
+        if (alvo.isEmpty() || !TransactionSynchronizationManager.isSynchronizationActive()) {
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status == STATUS_ROLLED_BACK) {
+                    alvo.forEach(FileStorageService.this::excluirPorUrl);
+                }
+            }
+        });
+    }
+
+    /**
+     * Apaga o arquivo de uma URL do proprio storage (S3 ou disco). Nunca lanca
+     * excecao: a falha so e registrada no log, sem derrubar a operacao do usuario
+     * (a varredura de orfaos tenta de novo depois).
+     */
+    public void excluirPorUrl(String url) {
+        Optional<String> caminho = caminhoRelativoDaUrl(url);
+        if (caminho.isEmpty()) {
+            log.debug("URL fora do storage da aplicação, nada a apagar: {}", url);
+            return;
+        }
+        try {
+            if (s3Ativo()) {
+                clienteS3().deleteObject(DeleteObjectRequest.builder()
+                        .bucket(s3Bucket)
+                        .key(RAIZ_STORAGE + "/" + caminho.get())
+                        .build());
+            } else {
+                Files.deleteIfExists(diretorioArmazenamento.resolve(caminho.get()).normalize());
+            }
+        } catch (IOException | RuntimeException ex) {
+            log.warn("Não foi possível apagar o arquivo {} do storage: {}", caminho.get(), ex.getMessage());
+        }
+    }
+
+    /**
+     * Caminho relativo (tipoUsuario/idUsuario/nome) de uma URL gerada por este
+     * servico. Com S3, a URL precisa comecar pela base publica do bucket; no
+     * disco, pelo caminho /uploads/ (o host varia: localhost, IP, dominio).
+     * Caminhos com ".." ou fora da pasta de uploads sao recusados.
+     */
+    Optional<String> caminhoRelativoDaUrl(String url) {
+        if (url == null || url.isBlank()) {
+            return Optional.empty();
+        }
+        String prefixo = "/" + RAIZ_STORAGE + "/";
+        String relativo;
+        if (s3Ativo()) {
+            String base = baseUrlS3() + prefixo;
+            if (!url.startsWith(base)) {
+                return Optional.empty();
+            }
+            relativo = url.substring(base.length());
+        } else {
+            String caminhoDaUrl;
+            try {
+                caminhoDaUrl = URI.create(url).getPath();
+            } catch (IllegalArgumentException urlInvalida) {
+                return Optional.empty();
+            }
+            if (caminhoDaUrl == null || !caminhoDaUrl.startsWith(prefixo)) {
+                return Optional.empty();
+            }
+            relativo = caminhoDaUrl.substring(prefixo.length());
+        }
+
+        if (relativo.isBlank() || relativo.contains("..") || relativo.startsWith("/")) {
+            return Optional.empty();
+        }
+        if (!s3Ativo()) {
+            Path destino = diretorioArmazenamento.resolve(relativo).normalize();
+            if (!destino.startsWith(diretorioArmazenamento)) {
+                return Optional.empty();
+            }
+        }
+        return Optional.of(relativo);
     }
 }
