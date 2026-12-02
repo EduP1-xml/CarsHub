@@ -12,6 +12,8 @@ interface ModalProps {
   aoConfirmar?: () => void
   aoFechar: () => void
   cancelarRotulo?: string
+  /** Caixa mais larga (ex.: editor de fotos). */
+  largo?: boolean
 }
 
 export function Modal({
@@ -24,11 +26,12 @@ export function Modal({
   aoConfirmar,
   aoFechar,
   cancelarRotulo = 'Cancelar',
+  largo = false,
 }: ModalProps) {
   if (!aberto) return null
   return (
     <div className="modal-fundo" role="dialog" aria-modal="true" aria-label={titulo}>
-      <div className="modal-caixa">
+      <div className={largo ? 'modal-caixa modal-caixa-larga' : 'modal-caixa'}>
         <div className="modal-cabecalho">
           <h3>{titulo}</h3>
           <button type="button" className="modal-fechar" aria-label="Fechar" onClick={aoFechar}>

@@ -103,6 +103,8 @@ class FotosBaseIntegrationTest extends TesteIntegracaoBase {
                         .with(csrfToken()).header("Authorization", tokenDe(entusiasta)))
                 .andExpect(status().is(413))
                 .andExpect(content().string(containsString("conjunto de fotos")));
+        // Barrado antes do controller: nenhum arquivo chega ao storage.
+        assertThat(arquivosNoStorage("colecionador", entusiasta.getId())).isZero();
     }
 
     @Test

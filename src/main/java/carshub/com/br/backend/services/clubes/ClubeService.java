@@ -494,9 +494,10 @@ public class ClubeService {
         if (idsCarros.isEmpty()) {
             return capa;
         }
-        for (Object[] linha : repositorioCarro.buscarFotosDosCarros(idsCarros)) {
+        // FOTOS: a capa e a foto da posicao 0 (escolhida pelo dono).
+        for (Object[] linha : repositorioCarro.buscarCapasDosCarros(idsCarros)) {
             if (linha[1] != null) {
-                capa.putIfAbsent((UUID) linha[0], (String) linha[1]);
+                capa.put((UUID) linha[0], (String) linha[1]);
             }
         }
         return capa;

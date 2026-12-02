@@ -5,6 +5,7 @@ import carshub.com.br.backend.models.enums.tiposUsuarios.TipoUsuario;
 import carshub.com.br.backend.testsupport.TesteIntegracaoBase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -20,6 +21,8 @@ import static carshub.com.br.backend.testsupport.FabricaDeDados.sufixoUnico;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -37,7 +40,7 @@ class CarroIntegrationTest extends TesteIntegracaoBase {
                  "alimentacao":"ASPIRADO","combustivel":"FLEX","cambio":"MANUAL","tracao":"DIANTEIRA",
                  "suspensao":"FIXA","freio":"DISCO","direcao":"HIDRAULICA","roda":"LIGA_LEVE","aro":15,
                  "numeroPortas":4,"numeroAssentos":5,"materialRevestimentoInterno":"TECIDO","placa":"%s",
-                 "vidrosEletricos":true,"som":true,"arCondicionado":true,"tetoSolar":false,"urlFotoCarro":[]}
+                 "vidrosEletricos":true,"som":true,"arCondicionado":true,"tetoSolar":false}
                 """.formatted(placa).replace("\n", "");
     }
 
@@ -93,22 +96,22 @@ class CarroIntegrationTest extends TesteIntegracaoBase {
                 .andExpect(jsonPath("$.nomeProprietario").value(atualizado.getNome()))
                 .andExpect(jsonPath("$.fotosCarro.length()").value(0));
 
-        // AVISO 7.9: PUT multipart como o POST
-        mockMvc.perform(multipart(org.springframework.http.HttpMethod.PUT, BASE + "/{id}", idCarro).with(csrfToken())
-                        .file(new MockMultipartFile("dados", "", "application/json",
-                                corpoCarro(placa).replace("\"modelo\":\"Gol\"", "\"modelo\":\"Golf\"").getBytes()))
+        // PUT (JSON): substitui os dados; as fotos sao editadas pelo endpoint proprio
+        mockMvc.perform(put(BASE + "/{id}", idCarro).with(csrfToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(corpoCarro(placa).replace("\"modelo\":\"Gol\"", "\"modelo\":\"Golf\""))
                         .header("Authorization", tokenDe(entusiasta)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.modelo").value("Golf"));
 
-        // AVISO 7.8: PATCH multipart — cor via dados + foto1 (slot a slot)
-        mockMvc.perform(multipart(org.springframework.http.HttpMethod.PATCH, BASE + "/{id}", idCarro).with(csrfToken())
-                        .file(new MockMultipartFile("dados", "", "application/json", "{\"cor\":\"Azul\"}".getBytes()))
-                        .file(new MockMultipartFile("foto1", "foto1.png", "image/png", new byte[]{1, 2, 3}))
+        // PATCH (JSON): so os campos enviados
+        mockMvc.perform(patch(BASE + "/{id}", idCarro).with(csrfToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"cor\":\"Azul\"}")
                         .header("Authorization", tokenDe(entusiasta)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.cor").value("Azul"))
-                .andExpect(jsonPath("$.fotosCarro.length()").value(1));
+                .andExpect(jsonPath("$.fotosCarro.length()").value(0));
 
         org.assertj.core.api.Assertions.assertThat(
                         repositorioCarro.findById(idCarro).orElseThrow().getCor())
@@ -119,36 +122,6 @@ class CarroIntegrationTest extends TesteIntegracaoBase {
 
         mockMvc.perform(get(BASE + "/{id}", idCarro).header("Authorization", tokenDe(entusiasta)))
                 .andExpect(status().isNotFound());
-    }
-
-    @Test
-    @DisplayName("PATCH troca as fotos slot a slot e valida o limite de 2 (7.8)")
-    void patchTrocaFotosSlotASlot() throws Exception {
-        String sufixo = sufixoUnico();
-        Entusiasta entusiasta = criarEntusiastaSemGaragem("fot" + sufixo);
-        UUID idCarro = criarViaApi(entusiasta, placaUnico());
-
-        // foto1 e foto2 juntas: 2 fotos
-        mockMvc.perform(multipart(org.springframework.http.HttpMethod.PATCH, BASE + "/{id}", idCarro).with(csrfToken())
-                        .file(new MockMultipartFile("dados", "", "application/json", "{}".getBytes()))
-                        .file(new MockMultipartFile("foto1", "a.png", "image/png", new byte[]{1}))
-                        .file(new MockMultipartFile("foto2", "b.png", "image/png", new byte[]{2}))
-                        .header("Authorization", tokenDe(entusiasta)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.fotosCarro.length()").value(2));
-
-        // Trocando so a foto 1: continua com 2 (a foto 2 e preservada)
-        MvcResult trocaFoto1 = mockMvc.perform(multipart(org.springframework.http.HttpMethod.PATCH, BASE + "/{id}", idCarro).with(csrfToken())
-                        .file(new MockMultipartFile("dados", "", "application/json", "{}".getBytes()))
-                        .file(new MockMultipartFile("foto1", "c.png", "image/png", new byte[]{3}))
-                        .header("Authorization", tokenDe(entusiasta)))
-                .andExpect(status().isOk())
-                .andReturn();
-
-        com.fasterxml.jackson.databind.JsonNode fotos = objectMapper
-                .readTree(trocaFoto1.getResponse().getContentAsString()).get("fotosCarro");
-        org.assertj.core.api.Assertions.assertThat(fotos.size()).isEqualTo(2);
-        org.assertj.core.api.Assertions.assertThat(fotos.get(0).asText()).isNotEqualTo(fotos.get(1).asText());
     }
 
     @Test

@@ -789,6 +789,154 @@ body {
   line-height: 1;
 }
 
+.upload-remover:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ---------------- Editor de fotos (carro, evento, clube) ---------------- */
+.editor-fotos {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.editor-fotos-area {
+  border: 2px dashed var(--cor-borda);
+  border-radius: 10px;
+  padding: 22px 16px;
+  text-align: center;
+  color: var(--cor-texto-suave);
+  background: var(--cor-fundo);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.editor-fotos-area:hover,
+.editor-fotos-area:focus-visible,
+.editor-fotos-area-ativa {
+  border-color: var(--cor-primaria);
+  color: var(--cor-primaria);
+  background: #eff6ff;
+  outline: none;
+}
+
+.editor-fotos-area-cheia {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.editor-fotos-contador {
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.editor-fotos-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.editor-fotos-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 120px;
+  cursor: grab;
+}
+
+.editor-fotos-item:active {
+  cursor: grabbing;
+}
+
+.editor-fotos-miniatura {
+  width: 120px;
+  height: 90px;
+}
+
+.editor-fotos-selo {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  background: var(--cor-primaria);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+
+.editor-fotos-selo-nova {
+  left: auto;
+  right: 4px;
+  background: var(--cor-sucesso);
+}
+
+.editor-fotos-controles {
+  display: flex;
+  gap: 4px;
+}
+
+.editor-fotos-controles button,
+.editor-fotos-capa {
+  border: 1px solid var(--cor-borda);
+  background: var(--cor-superficie);
+  color: var(--cor-texto);
+  border-radius: 6px;
+  font-size: 0.75rem;
+  padding: 4px 8px;
+  min-height: 30px;
+  cursor: pointer;
+}
+
+.editor-fotos-controles button:hover:not(:disabled),
+.editor-fotos-capa:hover:not(:disabled) {
+  border-color: var(--cor-primaria);
+  color: var(--cor-primaria);
+}
+
+.editor-fotos-controles button:disabled,
+.editor-fotos-capa:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.editor-fotos-controles button:focus-visible,
+.editor-fotos-capa:focus-visible {
+  outline: 2px solid var(--cor-primaria);
+  outline-offset: 1px;
+}
+
+/* Barra de progresso do envio de fotos */
+.progresso-envio {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.85rem;
+  color: var(--cor-texto-suave);
+}
+
+.progresso-envio progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--cor-primaria);
+}
+
+/* Fotos no formulário de edição (carrossel + botão "Editar fotos") */
+.form-fotos-carrossel {
+  max-width: 360px;
+  margin: 8px 0;
+}
+
+/* Modal mais largo (ex.: editor de fotos) */
+.modal-caixa-larga {
+  max-width: 760px;
+}
+
 /* ---------------- Galeria de fotos ---------------- */
 .galeria {
   display: flex;

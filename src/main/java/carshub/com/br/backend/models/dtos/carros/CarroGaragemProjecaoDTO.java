@@ -8,6 +8,8 @@ import java.util.UUID;
 /**
  * AJUSTE 1.1b: projecao de leitura da garagem — os escalares que o Page&lt;T&gt;
  * traz direto do SQL (a colecao fotosCarro e lazy e nao entra em projecao).
+ * FOTOS: so a CAPA (posicao 0) vem junto, por subconsulta — a garagem nao
+ * precisa de uma chamada de detalhe por carro para mostrar a foto do card.
  * Nao e contrato de API: o CarroService converte para CarroRespostaDTO.
  */
 public record CarroGaragemProjecaoDTO(
@@ -38,5 +40,6 @@ public record CarroGaragemProjecaoDTO(
         Boolean vidrosEletricos,
         Boolean som,
         Boolean arCondicionado,
-        Boolean tetoSolar
+        Boolean tetoSolar,
+        String fotoCapa
 ) {}

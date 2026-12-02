@@ -4,8 +4,8 @@ import carshub.com.br.backend.models.enums.carros.*;
 import java.math.BigDecimal;
 
 /**
- * AVISO 7.8: as fotos deixaram de vir como lista de URLs no JSON — o PATCH
- * multipart aceita as partes opcionais foto1/foto2 (troca slot a slot).
+ * PATCH (JSON) so dos dados do carro. FOTOS: editadas pelo endpoint proprio
+ * PUT .../{idCarro}/fotos (dados e fotos sao independentes na edicao).
  */
 public record CarroPatchDTO(
         String marca,

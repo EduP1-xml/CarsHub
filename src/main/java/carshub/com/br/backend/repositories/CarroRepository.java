@@ -17,8 +17,8 @@ public interface CarroRepository extends JpaRepository<Carro, UUID> {
 
     /**
      * AJUSTE 1.1b + F13: PROJECAO da garagem — os escalares do carro vem direto
-     * do SQL (ordem estavel pelo id), sem instanciar entidades Carro. A colecao
-     * fotosCarro nao entra na projecao: o service completa com lista vazia.
+     * do SQL (ordem estavel pelo id), sem instanciar entidades Carro. Da colecao
+     * fotosCarro so a CAPA (posicao 0) entra, por subconsulta.
      */
     @Query("""
             SELECT new carshub.com.br.backend.models.dtos.carros.CarroGaragemProjecaoDTO(
@@ -27,7 +27,8 @@ public interface CarroRepository extends JpaRepository<Carro, UUID> {
                    c.litragemMotor, c.injecao, c.alimentacao, c.combustivel, c.cambio,
                    c.tracao, c.suspensao, c.freio, c.direcao, c.roda, c.aro,
                    c.numeroPortas, c.numeroAssentos, c.materialRevestimentoInterno,
-                   c.vidrosEletricos, c.som, c.arCondicionado, c.tetoSolar)
+                   c.vidrosEletricos, c.som, c.arCondicionado, c.tetoSolar,
+                   (SELECT f FROM Carro capa JOIN capa.fotosCarro f WHERE capa = c AND INDEX(f) = 0))
               FROM Carro c
              WHERE c.colecionador.id = :idColecionador
              ORDER BY c.id ASC
@@ -49,7 +50,8 @@ public interface CarroRepository extends JpaRepository<Carro, UUID> {
                    c.litragemMotor, c.injecao, c.alimentacao, c.combustivel, c.cambio,
                    c.tracao, c.suspensao, c.freio, c.direcao, c.roda, c.aro,
                    c.numeroPortas, c.numeroAssentos, c.materialRevestimentoInterno,
-                   c.vidrosEletricos, c.som, c.arCondicionado, c.tetoSolar)
+                   c.vidrosEletricos, c.som, c.arCondicionado, c.tetoSolar,
+                   (SELECT f FROM Carro capa JOIN capa.fotosCarro f WHERE capa = c AND INDEX(f) = 0))
               FROM MembroClube m JOIN m.carrosVinculados c
              WHERE m.id.idClube = :idClube
              ORDER BY c.marca ASC, c.modelo ASC, c.id ASC
@@ -61,7 +63,11 @@ public interface CarroRepository extends JpaRepository<Carro, UUID> {
     Page<CarroGaragemProjecaoDTO> projetarCarrosVinculadosDoClube(@Param("idClube") UUID idClube,
                                                                   Pageable pageable);
 
-    /** Fotos dos carros de UMA pagina em UMA consulta (par idCarro, url). */
-    @Query("SELECT c.id, f FROM Carro c JOIN c.fotosCarro f WHERE c.id IN :ids")
+    /** Fotos dos carros de UMA pagina em UMA consulta (par idCarro, url), na ordem gravada. */
+    @Query("SELECT c.id, f FROM Carro c JOIN c.fotosCarro f WHERE c.id IN :ids ORDER BY c.id, INDEX(f)")
     List<Object[]> buscarFotosDosCarros(@Param("ids") Collection<UUID> ids);
+
+    /** FOTOS: so a capa (posicao 0) de cada carro, em UMA consulta (par idCarro, url). */
+    @Query("SELECT c.id, f FROM Carro c JOIN c.fotosCarro f WHERE c.id IN :ids AND INDEX(f) = 0")
+    List<Object[]> buscarCapasDosCarros(@Param("ids") Collection<UUID> ids);
 }

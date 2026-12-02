@@ -1,5 +1,7 @@
 // Endpoints da garagem do colecionador (/api/carshub/colecionador/carros).
-// Multipart padrão: parte "dados" (Blob JSON) + "arquivos"/"foto1"/"foto2" (seção 4 do guia).
+// Cadastro: multipart (parte "dados" em Blob JSON + "arquivos"). Edição: dados em
+// JSON (PATCH) e fotos pelo endpoint próprio (PUT .../fotos), independentes.
+import type { AxiosProgressEvent } from 'axios'
 import { api, multipartComDados } from './client'
 import type {
   CarroPatchDTO,
@@ -9,46 +11,40 @@ import type {
   PaginaRespostaDTO,
 } from '../types/api'
 
-/** POST /colecionador/carros — multipart "dados" + "arquivos" (opcional, até MAX_FOTOS). 201 → CarroRespostaDTO. */
-export function registrarCarro(dados: CarroRegistroDTO, arquivos: File[] = []) {
+type AoProgredir = (evento: AxiosProgressEvent) => void
+
+/** POST /colecionador/carros — multipart "dados" + "arquivos" (opcional, até MAX_FOTOS, na ordem; a 1ª é a capa). */
+export function registrarCarro(dados: CarroRegistroDTO, arquivos: File[] = [], aoProgredir?: AoProgredir) {
   const form = multipartComDados(dados)
   arquivos.forEach((arquivo) => form.append('arquivos', arquivo))
-  return api.post<CarroRespostaDTO>('/colecionador/carros', form)
+  return api.post<CarroRespostaDTO>('/colecionador/carros', form, { onUploadProgress: aoProgredir })
 }
 
-/** GET /colecionador/carros?pagina&tamanho — garagem paginada (projeção resumida). */
+/** GET /colecionador/carros?pagina&tamanho — garagem paginada (projeção resumida + fotoCapa). */
 export function listarCarros(pagina = 0, tamanho = 5) {
   return api.get<PaginaRespostaDTO<CarroRespostaDTO>>('/colecionador/carros', {
     params: { pagina, tamanho },
   })
 }
 
-/** GET /colecionador/carros/{idCarro} — detalhe COMPLETO (todos os campos + fotosCarro). */
+/** GET /colecionador/carros/{idCarro} — detalhe COMPLETO (todos os campos + fotosCarro na ordem). */
 export function buscarCarro(idCarro: string) {
   return api.get<CarroRespostaDTO>(`/colecionador/carros/${idCarro}`)
 }
 
-/** PUT /colecionador/carros/{id} — multipart "dados" + "arquivos" opcional (substitui todas; até MAX_FOTOS). */
-export function substituirCarro(idCarro: string, dados: CarroRegistroDTO, arquivos: File[] = []) {
-  const form = multipartComDados(dados)
-  arquivos.forEach((arquivo) => form.append('arquivos', arquivo))
-  return api.put<CarroRespostaDTO>(`/colecionador/carros/${idCarro}`, form)
+/** PATCH /colecionador/carros/{id} — JSON só com os dados alterados. Não mexe nas fotos. */
+export function atualizarCarroParcial(idCarro: string, dados: CarroPatchDTO) {
+  return api.patch<CarroRespostaDTO>(`/colecionador/carros/${idCarro}`, dados)
 }
 
 /**
- * PATCH /colecionador/carros/{id} — multipart "dados" + "foto1"/"foto2" opcionais.
- * foto1 = índice 0, foto2 = índice 1; troca APENAS o slot correspondente.
+ * PUT /colecionador/carros/{id}/fotos — lista FINAL de fotos na ordem (a 1ª é a capa):
+ * URL atual mantida ou "novo:N" (N-ésimo arquivo de "arquivos"). Fotos fora da lista são removidas.
  */
-export function atualizarCarroParcial(
-  idCarro: string,
-  dados: CarroPatchDTO,
-  foto1: File | null = null,
-  foto2: File | null = null,
-) {
-  const form = multipartComDados(dados)
-  if (foto1) form.append('foto1', foto1)
-  if (foto2) form.append('foto2', foto2)
-  return api.patch<CarroRespostaDTO>(`/colecionador/carros/${idCarro}`, form)
+export function salvarFotosCarro(idCarro: string, fotos: string[], arquivos: File[], aoProgredir?: AoProgredir) {
+  const form = multipartComDados({ fotos })
+  arquivos.forEach((arquivo) => form.append('arquivos', arquivo))
+  return api.put<CarroRespostaDTO>(`/colecionador/carros/${idCarro}/fotos`, form, { onUploadProgress: aoProgredir })
 }
 
 /** DELETE /colecionador/carros/{id} — 204 (último carro revoga o título de colecionador). */

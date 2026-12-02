@@ -15,6 +15,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
@@ -198,8 +199,11 @@ class ClubeIntegrationTest extends TesteIntegracaoBase {
         for (int i = 1; i <= 6; i++) {
             seisFotos.file(foto(i));
         }
+        long arquivosAntes = arquivosNoStorage("entusiasta", admin.getId());
         mockMvc.perform(seisFotos.with(csrfToken()).header("Authorization", tokenDe(admin)))
                 .andExpect(status().isUnprocessableEntity());
+        // FOTOS: o envio barrado nao deixa nenhum arquivo orfao no storage.
+        assertThat(arquivosNoStorage("entusiasta", admin.getId())).isEqualTo(arquivosAntes);
     }
 
     @Test
@@ -351,8 +355,8 @@ class ClubeIntegrationTest extends TesteIntegracaoBase {
         Carro outroFusca = criarCarroDe(colecionador, "Fusca", TipoCarroceria.SEDA, 1970);
         entrar(colecionador, idClube, "{\"idsCarros\":[\"%s\",\"%s\"]}".formatted(fusca.getId(), outroFusca.getId()), 201);
 
-        mockMvc.perform(multipart(HttpMethod.PATCH, BASE_CARROS + "/{id}", fusca.getId())
-                        .file(dados("{\"ano\":1990}"))
+        mockMvc.perform(patch(BASE_CARROS + "/{id}", fusca.getId())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"ano\":1990}")
                         .with(csrfToken()).header("Authorization", tokenDe(colecionador)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.clubesDesvinculados[0]").value("Fuscas " + sufixo));

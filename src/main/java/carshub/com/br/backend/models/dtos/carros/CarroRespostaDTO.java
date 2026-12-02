@@ -9,7 +9,7 @@ import java.util.UUID;
 /**
  * F13: o carro devolve TODOS os campos da entidade (inclusive as fotos) no
  * detalhe (GET /api/carshub/colecionador/carros/{idCarro}). Na listagem da
- * garagem a projecao nao carrega as fotos (vem lista vazia).
+ * garagem a projecao nao carrega a lista de fotos (vem vazia), so a CAPA.
  */
 public record CarroRespostaDTO(
         UUID idCarro,
@@ -41,6 +41,8 @@ public record CarroRespostaDTO(
         Boolean arCondicionado,
         Boolean tetoSolar,
         List<String> fotosCarro,
+        /** FOTOS: capa do carro (a foto na posicao 0) ou null sem fotos. Vem tambem na listagem. */
+        String fotoCapa,
         /**
          * CLUBES: nomes dos clubes de que o carro foi DESVINCULADO automaticamente
          * nesta edicao (deixou de atender ao gosto do clube). Vazio nas demais respostas.
@@ -52,6 +54,6 @@ public record CarroRespostaDTO(
         return new CarroRespostaDTO(idCarro, marca, modelo, placa, nomeProprietario, carroceria, ano, cor,
                 quantidadeCilindros, motor, litragemMotor, injecao, alimentacao, combustivel, cambio, tracao,
                 suspensao, freio, direcao, roda, aro, numeroPortas, numeroAssentos, materialRevestimentoInterno,
-                vidrosEletricos, som, arCondicionado, tetoSolar, fotosCarro, List.copyOf(clubes));
+                vidrosEletricos, som, arCondicionado, tetoSolar, fotosCarro, fotoCapa, List.copyOf(clubes));
     }
 }

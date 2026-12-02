@@ -114,6 +114,25 @@ public abstract class TesteIntegracaoBase {
     @MockitoBean
     protected EmailService servicoEmail;
 
+    @org.springframework.beans.factory.annotation.Value("${app.upload.dir}")
+    private String diretorioUploadDosTestes;
+
+    /**
+     * FOTOS: quantos arquivos existem no storage local (perfil de teste) na pasta
+     * do dono — uploads/{pasta}/{idDono}. Usado para provar que um envio barrado
+     * nao deixa arquivo orfao.
+     */
+    protected long arquivosNoStorage(String pasta, java.util.UUID idDono) throws java.io.IOException {
+        java.nio.file.Path diretorio = java.nio.file.Paths.get(diretorioUploadDosTestes)
+                .toAbsolutePath().normalize().resolve(pasta).resolve(idDono.toString());
+        if (!java.nio.file.Files.isDirectory(diretorio)) {
+            return 0;
+        }
+        try (var arquivos = java.nio.file.Files.list(diretorio)) {
+            return arquivos.filter(java.nio.file.Files::isRegularFile).count();
+        }
+    }
+
     @MockitoBean
     protected GeocodificacaoService servicoGeocodificacao;
 }

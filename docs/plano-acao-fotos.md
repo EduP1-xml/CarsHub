@@ -134,6 +134,8 @@ Regras de validação (422 com mensagem clara):
 
 Ordem segura: validar tudo → salvar os arquivos novos → gravar a lista → **depois do commit**, apagar do storage as fotos que saíram (B7). Se a transação falhar, os arquivos recém-salvos são apagados.
 
+As regras ficam num helper comum (`MontadorListaFotos`), reaproveitado por carro, evento e clube. O campo `fotos` é isento da sanitização de texto do JSON (como os campos `url*`), porque as URLs precisam chegar intactas para serem comparadas com as gravadas. Isso não abre brecha: só entram URLs que já pertencem à entidade ou `novo:N`.
+
 **PUT e PATCH de dados** passam a ser `application/json` e **não mexem em fotos**. Para o POST de criação nada muda: as fotos chegam em `arquivos` na ordem escolhida e a primeira é a capa.
 
 Depois disso, remover `foto1`/`foto2` do [CarroController.java](../src/main/java/carshub/com/br/backend/controllers/CarroController.java), o método `aplicarFotoNoSlot` e os campos `urlFotoCarro`/`urlFotoEvento`/`fotosClube` dos DTOs de entrada (inclusive do POST, que hoje aceita URLs livres). O único cliente da API é o frontend do projeto, então não há consumidores externos para manter compatíveis.

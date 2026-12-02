@@ -8,6 +8,7 @@ import carshub.com.br.backend.models.dtos.carros.CarroGaragemProjecaoDTO;
 import carshub.com.br.backend.models.dtos.carros.CarroPatchDTO;
 import carshub.com.br.backend.models.dtos.carros.CarroRegistroDTO;
 import carshub.com.br.backend.models.dtos.carros.CarroRespostaDTO;
+import carshub.com.br.backend.models.dtos.fotos.ListaFotosDTO;
 import carshub.com.br.backend.models.entities.Carro;
 import carshub.com.br.backend.models.entities.Entusiasta;
 import carshub.com.br.backend.models.entities.FiltroCarro;
@@ -16,6 +17,7 @@ import carshub.com.br.backend.repositories.CarroRepository;
 import carshub.com.br.backend.repositories.EntusiastaRepository;
 import carshub.com.br.backend.repositories.MembroClubeRepository;
 import carshub.com.br.backend.services.file.FileStorageService;
+import carshub.com.br.backend.services.file.MontadorListaFotos;
 import carshub.com.br.backend.services.file.ValidadorFotos;
 import carshub.com.br.backend.services.clubes.CarregadorFiltroCarro;
 import carshub.com.br.backend.services.clubes.CompatibilidadeFiltro;
@@ -40,6 +42,7 @@ public class CarroService {
     private final MembroClubeRepository membroClubeRepository;
     private final CarregadorFiltroCarro carregadorFiltroCarro;
     private final ValidadorFotos validadorFotos;
+    private final MontadorListaFotos montadorListaFotos;
 
 
     // POST: Criar Carro
@@ -70,11 +73,8 @@ public class CarroService {
         }
         // F13: urlFotoCarro deixou de ser obrigatoria — quando nao ha arquivos
         // multipart, valem as URLs enviadas no JSON (compatibilidade).
+        // FOTOS: na ordem dos arquivos; a primeira e a capa.
         fileStorageService.excluirSeTransacaoFalhar(todasAsUrls);
-        if (todasAsUrls.isEmpty() && dto.urlFotoCarro() != null) {
-            validadorFotos.validarQuantidade(dto.urlFotoCarro().size());
-            todasAsUrls.addAll(dto.urlFotoCarro());
-        }
         carro.setFotosCarro(todasAsUrls);
         Carro carroSalvo = carroRepository.save(carro);
         return mapearEntidadeParaResponse(carroSalvo, proprietario.getNome());
@@ -106,35 +106,17 @@ public class CarroService {
         return mapearEntidadeParaResponse(carro, carro.getColecionador().getEntusiasta().getNome());
     }
 
-    // Método PUT: Substituição Completa (AVISO 7.9: multipart com fotos opcionais)
+    // Método PUT: Substituição Completa dos DADOS (JSON). As fotos nao mudam:
+    // elas sao editadas pelo endpoint proprio (atualizarFotos).
     @Transactional
-    public CarroRespostaDTO substituirCarro(UUID carroId, CarroRegistroDTO dto, List<MultipartFile> arquivos, UUID entusiastaId) {
+    public CarroRespostaDTO substituirCarro(UUID carroId, CarroRegistroDTO dto, UUID entusiastaId) {
         Carro carro = verificarPropriedadeDoCarro(carroId, entusiastaId);
         // Verifica se a nova placa não pertence a outro carro
         if (!carro.getPlaca().equals(dto.placa()) && carroRepository.existsByPlaca(dto.placa())) {
             throw new PlacaJaCadastradaException("A nova placa informada já está registrada em outro veículo.");
         }
 
-        validadorFotos.validarQuantidade((int) ValidadorFotos.contarArquivos(arquivos));
-
         mapearRegistroDtoParaEntidade(carro, dto);
-
-        // Fotos: arquivos multipart substituem todas; sem arquivos, vale a
-        // lista de URLs do JSON; sem os dois, as fotos atuais sao mantidas.
-        if (arquivos != null && !arquivos.isEmpty()) {
-            List<String> urls = new ArrayList<>();
-            for (MultipartFile arquivo : arquivos) {
-                if (arquivo != null && !arquivo.isEmpty()) {
-                    urls.add(fileStorageService.salvarArquivo(arquivo, "colecionador", entusiastaId));
-                }
-            }
-            fileStorageService.excluirSeTransacaoFalhar(urls);
-            carro.setFotosCarro(urls);
-        }
-        else if (dto.urlFotoCarro() != null) {
-            validadorFotos.validarQuantidade(dto.urlFotoCarro().size());
-            carro.setFotosCarro(dto.urlFotoCarro());
-        }
 
         Carro carroAtualizado = carroRepository.save(carro);
         List<String> clubesDesvinculados = desvincularDeClubesIncompativeis(carroAtualizado);
@@ -143,10 +125,9 @@ public class CarroService {
                 .comClubesDesvinculados(clubesDesvinculados);
     }
 
-    // Método PATCH: Atualização Parcial (AVISO 7.8: fotos trocadas slot a slot)
+    // Método PATCH: Atualização Parcial dos DADOS (JSON). As fotos nao mudam.
     @Transactional
-    public CarroRespostaDTO atualizarCarroCondicional(UUID carroId, CarroPatchDTO dto,
-                                                      MultipartFile foto1, MultipartFile foto2, UUID entusiastaId) {
+    public CarroRespostaDTO atualizarCarroCondicional(UUID carroId, CarroPatchDTO dto, UUID entusiastaId) {
         Carro carro = verificarPropriedadeDoCarro(carroId, entusiastaId);
 
         if (dto.placa() != null && !dto.placa().isBlank() && !carro.getPlaca().equals(dto.placa())) {
@@ -182,18 +163,36 @@ public class CarroService {
         if (dto.arCondicionado() != null) carro.setArCondicionado(dto.arCondicionado());
         if (dto.tetoSolar() != null) carro.setTetoSolar(dto.tetoSolar());
 
-        // AVISO 7.8: fotos trocadas uma a uma (foto1/foto2), validando o limite (ValidadorFotos).
-        List<String> fotos = new ArrayList<>(carro.getFotosCarro() != null ? carro.getFotosCarro() : List.of());
-        aplicarFotoNoSlot(fotos, 1, foto1, entusiastaId);
-        aplicarFotoNoSlot(fotos, 2, foto2, entusiastaId);
-        validadorFotos.validarQuantidade(fotos.size());
-        carro.setFotosCarro(fotos);
-
         Carro carroAtualizado = carroRepository.save(carro);
         List<String> clubesDesvinculados = desvincularDeClubesIncompativeis(carroAtualizado);
 
         return mapearEntidadeParaResponse(carroAtualizado, carroAtualizado.getColecionador().getEntusiasta().getNome())
                 .comClubesDesvinculados(clubesDesvinculados);
+    }
+
+    /**
+     * FOTOS: edicao independente dos dados (PUT .../{idCarro}/fotos). Recebe a
+     * lista FINAL na ordem desejada (posicao 0 = capa): URLs atuais mantidas e
+     * "novo:N" para os arquivos novos — trocar so uma posicao, varias, reordenar,
+     * remover ou mudar a capa. As fotos que sairam sao apagadas do storage apos
+     * o commit. Regras em MontadorListaFotos.
+     */
+    @Transactional
+    public CarroRespostaDTO atualizarFotos(UUID carroId, ListaFotosDTO dto, List<MultipartFile> arquivos,
+                                           UUID entusiastaId) {
+        Carro carro = verificarPropriedadeDoCarro(carroId, entusiastaId);
+
+        List<String> fotos = montadorListaFotos.montar(carro.getFotosCarro(), dto.fotos(), arquivos,
+                "carro", "colecionador", entusiastaId);
+        if (carro.getFotosCarro() == null) {
+            carro.setFotosCarro(new ArrayList<>(fotos));
+        } else {
+            carro.getFotosCarro().clear();
+            carro.getFotosCarro().addAll(fotos);
+        }
+
+        Carro carroAtualizado = carroRepository.save(carro);
+        return mapearEntidadeParaResponse(carroAtualizado, carroAtualizado.getColecionador().getEntusiasta().getNome());
     }
 
     // DELETE: Remover carro (com a mágica da revogação do título)
@@ -253,30 +252,6 @@ public class CarroService {
             throw new PerfilIncompativelException("Acesso Negado: Este veículo não pertence à sua coleção.");
         }
         return carro;
-    }
-
-    /**
-     * AVISO 7.8: substitui a foto do SLOT indicado (1 ou 2). Slots faltantes no
-     * meio sao preenchidos com null (as posicoes importam: foto 1 = indice 0,
-     * foto 2 = indice 1). O limite de 2 e validado pelo chamador.
-     */
-    private void aplicarFotoNoSlot(List<String> fotos, int slot, MultipartFile arquivo, UUID idColecionador) {
-        if (arquivo == null || arquivo.isEmpty()) {
-            return;
-        }
-
-        String uri = fileStorageService.salvarArquivo(arquivo, "colecionador", idColecionador);
-        int indice = slot - 1;
-
-        while (fotos.size() < indice) {
-            fotos.add(null);
-        }
-        if (fotos.size() == indice) {
-            fotos.add(uri);
-        }
-        else {
-            fotos.set(indice, uri);
-        }
     }
 
     private void mapearRegistroDtoParaEntidade(Carro carro, CarroRegistroDTO dto) {
@@ -348,10 +323,14 @@ public class CarroService {
                 projecao.arCondicionado(),
                 projecao.tetoSolar(),
                 fotos,
+                projecao.fotoCapa(),
                 List.of());
     }
 
     private CarroRespostaDTO mapearEntidadeParaResponse(Carro carro, String nomeProprietario) {
+        // FOTOS: na ordem gravada; a posicao 0 e a capa.
+        List<String> fotos = carro.getFotosCarro() == null ? List.of()
+                : carro.getFotosCarro().stream().filter(java.util.Objects::nonNull).toList();
         return new CarroRespostaDTO(
                 carro.getId(),
                 carro.getMarca(),
@@ -381,7 +360,8 @@ public class CarroService {
                 carro.getSom(),
                 carro.getArCondicionado(),
                 carro.getTetoSolar(),
-                carro.getFotosCarro() != null ? List.copyOf(carro.getFotosCarro()) : List.of(),
+                fotos,
+                fotos.isEmpty() ? null : fotos.get(0),
                 List.of()
         );
     }

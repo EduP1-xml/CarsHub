@@ -36,6 +36,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 class EventoInscricaoIntegrationTest extends TesteIntegracaoBase {
 
+    /**
+     * Datas RELATIVAS ao dia da execucao: o cadastro exige inicio no futuro, e
+     * datas fixas (ex.: 2026-12-01) quebravam o teste quando o dia passava.
+     */
+    private static final String DIA_DO_EVENTO = java.time.LocalDate.now().plusYears(1).toString();
+    private static final String DIA_SEGUINTE = java.time.LocalDate.now().plusYears(1).plusDays(1).toString();
+
+
     private static final String BASE_EVENTOS = "/api/carshub/organizadores/eventos";
     private static final String BASE_INSCRICOES = "/api/carshub/entusiastas/inscricoes";
 
@@ -54,8 +62,8 @@ class EventoInscricaoIntegrationTest extends TesteIntegracaoBase {
                 {"nome":"Encontro de Classicos","descricao":"Evento de carros antigos","preco":20.00,
                  "limiteParticipantes":%d,"rua":"Rua A","numero":"1","bairro":"Centro",
                  "cidade":"Sao Paulo","uf":"SP","cep":"01310100",
-                 "dataHoraInicio":"2026-12-01T09:00:00","dataHoraFim":"2026-12-01T18:00:00"}
-                """.formatted(limiteParticipantes).replace("\n", "");
+                 "dataHoraInicio":"@DIA1@T09:00:00","dataHoraFim":"@DIA1@T18:00:00"}
+                """.formatted(limiteParticipantes).replace("\n", "").replace("@DIA1@", DIA_DO_EVENTO).replace("@DIA2@", DIA_SEGUINTE);
 
         MvcResult criado = mockMvc.perform(multipart(BASE_EVENTOS).with(csrfToken())
                         .file(new MockMultipartFile("dados", "", "application/json", corpo.getBytes()))
@@ -169,8 +177,8 @@ class EventoInscricaoIntegrationTest extends TesteIntegracaoBase {
         String corpo = """
                 {"nome":"Evento Invalido","descricao":"Datas erradas","preco":0.00,"limiteParticipantes":5,
                  "rua":"Rua A","numero":"1","bairro":"Centro","cidade":"Sao Paulo","uf":"SP","cep":"01310100",
-                 "dataHoraInicio":"2026-12-02T09:00:00","dataHoraFim":"2026-12-01T18:00:00"}
-                """.replace("\n", "");
+                 "dataHoraInicio":"@DIA2@T09:00:00","dataHoraFim":"@DIA1@T18:00:00"}
+                """.replace("\n", "").replace("@DIA1@", DIA_DO_EVENTO).replace("@DIA2@", DIA_SEGUINTE);
 
         mockMvc.perform(multipart(BASE_EVENTOS).with(csrfToken())
                         .file(new MockMultipartFile("dados", "", "application/json", corpo.getBytes()))
@@ -254,8 +262,8 @@ class EventoInscricaoIntegrationTest extends TesteIntegracaoBase {
                 {"nome":"Encontro de Classicos","descricao":"Descricao atualizada","preco":25.00,
                  "limiteParticipantes":10,"rua":"Rua A","numero":"1","bairro":"Centro",
                  "cidade":"Sao Paulo","uf":"SP","cep":"01310100",
-                 "dataHoraInicio":"2026-12-01T09:00:00","dataHoraFim":"2026-12-01T18:00:00"}
-                """.replace("\n", "");
+                 "dataHoraInicio":"@DIA1@T09:00:00","dataHoraFim":"@DIA1@T18:00:00"}
+                """.replace("\n", "").replace("@DIA1@", DIA_DO_EVENTO).replace("@DIA2@", DIA_SEGUINTE);
 
         mockMvc.perform(multipart(org.springframework.http.HttpMethod.PUT, BASE_EVENTOS + "/{idEvento}", idEvento).with(csrfToken())
                         .file(new MockMultipartFile("dados", "", "application/json", corpo.getBytes()))
@@ -278,8 +286,8 @@ class EventoInscricaoIntegrationTest extends TesteIntegracaoBase {
                 {"nome":"Encontro de Classicos","descricao":"Outro lugar","preco":20.00,
                  "limiteParticipantes":10,"rua":"Rua B","numero":"2","bairro":"Pinheiros",
                  "cidade":"Sao Paulo","uf":"SP","cep":"05422000",
-                 "dataHoraInicio":"2026-12-01T09:00:00","dataHoraFim":"2026-12-01T18:00:00"}
-                """.replace("\n", "");
+                 "dataHoraInicio":"@DIA1@T09:00:00","dataHoraFim":"@DIA1@T18:00:00"}
+                """.replace("\n", "").replace("@DIA1@", DIA_DO_EVENTO).replace("@DIA2@", DIA_SEGUINTE);
 
         mockMvc.perform(multipart(org.springframework.http.HttpMethod.PUT, BASE_EVENTOS + "/{idEvento}", idEvento).with(csrfToken())
                         .file(new MockMultipartFile("dados", "", "application/json", corpo.getBytes()))

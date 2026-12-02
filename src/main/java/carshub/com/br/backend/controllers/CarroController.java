@@ -8,6 +8,7 @@ import carshub.com.br.backend.models.dtos.PaginaRespostaDTO;
 import carshub.com.br.backend.models.dtos.carros.CarroPatchDTO;
 import carshub.com.br.backend.models.dtos.carros.CarroRegistroDTO;
 import carshub.com.br.backend.models.dtos.carros.CarroRespostaDTO;
+import carshub.com.br.backend.models.dtos.fotos.ListaFotosDTO;
 import carshub.com.br.backend.services.CarroService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -29,6 +30,7 @@ public class CarroController {
         this.servicoCarro = servicoCarro;
     }
 
+    // POST multipart: "dados" + "arquivos" (opcional, na ordem; a primeira e a capa).
     @PostMapping(consumes = {"multipart/form-data"})
     public ResponseEntity<CarroRespostaDTO> registrarCarro(
             @RequestPart("dados") @Valid CarroRegistroDTO dados,
@@ -56,28 +58,38 @@ public class CarroController {
         return ResponseEntity.ok(carro);
     }
 
-    // AVISO 7.9: PUT multipart como o POST — `dados` + `arquivos` opcionais.
-    @PutMapping(value = "/{idCarro}", consumes = {"multipart/form-data"})
+    // PUT (JSON): substitui todos os DADOS do carro. As fotos nao mudam.
+    @PutMapping(value = "/{idCarro}", consumes = {"application/json"})
     public ResponseEntity<CarroRespostaDTO> substituirCarro(
             @PathVariable UUID idCarro,
             @UsuarioAutenticado UUID idEntusiasta,
-            @RequestPart("dados") @Valid CarroRegistroDTO dados,
-            @RequestPart(value = "arquivos", required = false) List<MultipartFile> arquivos) {
-        CarroRespostaDTO carroAtualizado = servicoCarro.substituirCarro(idCarro, dados, arquivos, idEntusiasta);
+            @RequestBody @Valid CarroRegistroDTO dados) {
+        CarroRespostaDTO carroAtualizado = servicoCarro.substituirCarro(idCarro, dados, idEntusiasta);
         return ResponseEntity.ok(carroAtualizado);
     }
 
-    // AVISO 7.8: PATCH multipart — `dados` + partes opcionais foto1/foto2
-    // (as fotos sao trocadas uma a uma, sem exceder o limite de 2).
-    @PatchMapping(value = "/{idCarro}", consumes = {"multipart/form-data"})
+    // PATCH (JSON): altera so os DADOS enviados. As fotos nao mudam.
+    @PatchMapping(value = "/{idCarro}", consumes = {"application/json"})
     public ResponseEntity<CarroRespostaDTO> atualizarCarroParcial(
             @PathVariable UUID idCarro,
             @UsuarioAutenticado UUID idEntusiasta,
-            @RequestPart("dados") @Valid CarroPatchDTO dados,
-            @RequestPart(value = "foto1", required = false) MultipartFile foto1,
-            @RequestPart(value = "foto2", required = false) MultipartFile foto2) {
-        CarroRespostaDTO carroAtualizado = servicoCarro.atualizarCarroCondicional(idCarro, dados, foto1, foto2, idEntusiasta);
+            @RequestBody @Valid CarroPatchDTO dados) {
+        CarroRespostaDTO carroAtualizado = servicoCarro.atualizarCarroCondicional(idCarro, dados, idEntusiasta);
         return ResponseEntity.ok(carroAtualizado);
+    }
+
+    /**
+     * FOTOS (edicao independente dos dados): multipart com "dados" = lista FINAL
+     * de fotos na ordem (URLs atuais e "novo:N"; posicao 0 = capa) e "arquivos"
+     * = fotos novas. Ver ListaFotosDTO.
+     */
+    @PutMapping(value = "/{idCarro}/fotos", consumes = {"multipart/form-data"})
+    public ResponseEntity<CarroRespostaDTO> atualizarFotos(
+            @PathVariable UUID idCarro,
+            @UsuarioAutenticado UUID idEntusiasta,
+            @RequestPart("dados") @Valid ListaFotosDTO dados,
+            @RequestPart(value = "arquivos", required = false) List<MultipartFile> arquivos) {
+        return ResponseEntity.ok(servicoCarro.atualizarFotos(idCarro, dados, arquivos, idEntusiasta));
     }
 
     @DeleteMapping("/{idCarro}")

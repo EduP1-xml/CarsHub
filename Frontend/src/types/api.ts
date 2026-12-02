@@ -219,7 +219,7 @@ export interface CarroRegistroDTO {
   som: boolean
   arCondicionado: boolean
   tetoSolar: boolean
-  urlFotoCarro?: string[] | null // NÃO é mais obrigatório; fotos entram via multipart
+  // FOTOS: sem URLs aqui — no cadastro vão como arquivos; na edição, pelo endpoint de fotos.
 }
 
 export interface CarroPatchDTO {
@@ -280,7 +280,10 @@ export interface CarroRespostaDTO {
   som: boolean
   arCondicionado: boolean
   tetoSolar: boolean
+  /** Fotos na ordem escolhida (a 1ª é a capa). Vem vazia na listagem da garagem. */
   fotosCarro: string[]
+  /** FOTOS: capa (1ª foto) ou null sem fotos — também na listagem da garagem. */
+  fotoCapa: string | null
   /** CLUBES: clubes de que o carro foi desvinculado nesta edição (deixou de atender ao gosto). */
   clubesDesvinculados: string[]
 }

@@ -3,14 +3,12 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { Alerta } from '../../components/Alerta'
 import { Botao } from '../../components/Botao'
 import { CampoSelect, CampoTexto } from '../../components/FormField'
+import { CarrosselFotos } from '../../components/CarrosselFotos'
+import { EditorFotos, itensDeUrls, montarEnvioFotos, type ItemFoto } from '../../components/EditorFotos'
 import { LoadingPagina } from '../../components/Loading'
-import { UploadImagens } from '../../components/UploadImagens'
-import {
-  atualizarCarroParcial,
-  buscarCarro,
-  registrarCarro,
-  substituirCarro,
-} from '../../api/carros'
+import { Modal } from '../../components/Modal'
+import { ProgressoEnvio, percentualDoEnvio } from '../../components/ProgressoEnvio'
+import { atualizarCarroParcial, buscarCarro, registrarCarro, salvarFotosCarro } from '../../api/carros'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { useForm } from '../../hooks/useForm'
@@ -46,7 +44,6 @@ import {
   LABEL_TRACAO,
 } from '../../utils/enums'
 import { extrairErro, mensagemDoErro } from '../../utils/erros'
-import { MAX_FOTOS } from '../../utils/fotos'
 import { apenasAlfanumericos } from '../../utils/validacoes'
 
 interface FormCarro {
@@ -153,7 +150,7 @@ function carroParaForm(carro: CarroRespostaDTO): FormCarro {
   }
 }
 
-function formParaRegistro(v: FormCarro, fotosAtuais: string[] | null): CarroRegistroDTO {
+function formParaRegistro(v: FormCarro): CarroRegistroDTO {
   return {
     marca: v.marca.trim(),
     modelo: v.modelo.trim(),
@@ -181,15 +178,15 @@ function formParaRegistro(v: FormCarro, fotosAtuais: string[] | null): CarroRegi
     som: v.som,
     arCondicionado: v.arCondicionado,
     tetoSolar: v.tetoSolar,
-    // PUT: sem "arquivos" as URLs atuais (urlFotoCarro) são mantidas pelo backend.
-    urlFotoCarro: fotosAtuais ?? [],
   }
 }
 
 /**
- * F13 — cadastrar carro (POST multipart dados+arquivos, até MAX_FOTOS) e editar
- * (PUT multipart dados+arquivos — substitui tudo; PATCH multipart dados+foto1/foto2 — troca slot a slot).
- * Faixas (400): ano = 1886 · cilindros 1..16 · litragem 0,049..15,000 · aro 8..32 · portas 1..5 · assentos 1..50.
+ * F13 — cadastrar carro (dados + fotos no mesmo envio; a 1ª foto é a capa) e editar.
+ * Na edição, dados e fotos são INDEPENDENTES: "Salvar alterações" envia só os dados
+ * alterados, e o botão "Editar fotos" abre o editor, que salva as fotos à parte.
+ * Faixas validadas no backend: ano a partir de 1886 · cilindros 1 a 16 · litragem
+ * 0,049 a 15 · aro 8 a 32 · portas 1 a 5 · assentos 1 a 50.
  */
 export function CarroForm() {
   const { idCarro } = useParams()
@@ -201,12 +198,15 @@ export function CarroForm() {
   const [original, setOriginal] = useState<CarroRespostaDTO | null>(null)
   const [carregando, setCarregando] = useState(true)
   const [mensagem, setMensagem] = useState<string | null>(null)
-  const [enviando, setEnviando] = useState<'POST' | 'PUT' | 'PATCH' | null>(null)
+  const [enviando, setEnviando] = useState(false)
 
-  // Fotos
-  const [arquivos, setArquivos] = useState<File[]>([]) // POST/PUT: "arquivos" (substitui todas)
-  const [foto1, setFoto1] = useState<File | null>(null) // PATCH: slot índice 0
-  const [foto2, setFoto2] = useState<File | null>(null) // PATCH: slot índice 1
+  // Fotos: no cadastro ficam no formulário; na edição, no modal "Editar fotos".
+  const [itensFotos, setItensFotos] = useState<ItemFoto[]>([])
+  const [preparandoFotos, setPreparandoFotos] = useState(false)
+  const [progresso, setProgresso] = useState<number | null>(null)
+  const [editandoFotos, setEditandoFotos] = useState(false)
+  const [salvandoFotos, setSalvandoFotos] = useState(false)
+  const [erroFotos, setErroFotos] = useState<string | null>(null)
 
   const ehEdicao = !!idCarro
 
@@ -246,11 +246,15 @@ export function CarroForm() {
 
   async function aoCriar(evento: FormEvent) {
     evento.preventDefault()
+    if (preparandoFotos) return
     setMensagem(null)
     setErrosCampos({})
-    setEnviando('POST')
+    setEnviando(true)
+    const { arquivos } = montarEnvioFotos(itensFotos)
     try {
-      const resposta = await registrarCarro(formParaRegistro(valores, null), arquivos)
+      const resposta = await registrarCarro(formParaRegistro(valores), arquivos, (e) =>
+        arquivos.length > 0 ? setProgresso(percentualDoEnvio(e)) : undefined,
+      )
       // 1º carro → virada para COLECIONADOR (id/token NÃO mudam; só o título).
       atualizarSessaoLocal({ tipoUsuario: 'COLECIONADOR' })
       toast('sucesso', 'Carro cadastrado! Você agora é um Colecionador.')
@@ -258,17 +262,19 @@ export function CarroForm() {
     } catch (erro) {
       tratarErro(erro)
     } finally {
-      setEnviando(null)
+      setEnviando(false)
+      setProgresso(null)
     }
   }
 
-  /** PATCH: envia apenas os campos alterados + foto1/foto2 dos slots trocados. */
-  async function aoSalvarParcial() {
+  /** Edição: envia apenas os dados alterados. As fotos são salvas à parte ("Editar fotos"). */
+  async function aoSalvarAlteracoes(evento: FormEvent) {
+    evento.preventDefault()
     setMensagem(null)
     setErrosCampos({})
     if (!original) return
 
-    const atual = formParaRegistro(valores, original.fotosCarro)
+    const atual = formParaRegistro(valores)
     const patch: CarroPatchDTO = {}
     const comparar = <K extends keyof CarroRegistroDTO>(campo: K) => {
       const anterior = original[campo as unknown as keyof CarroRespostaDTO]
@@ -286,16 +292,21 @@ export function CarroForm() {
       ] as (keyof CarroRegistroDTO)[]
     ).forEach(comparar)
 
-    setEnviando('PATCH')
+    if (Object.keys(patch).length === 0) {
+      toast('info', 'Nenhuma alteração para salvar.')
+      return
+    }
+
+    setEnviando(true)
     try {
-      const resposta = await atualizarCarroParcial(idCarro!, patch, foto1, foto2)
-      toast('sucesso', 'Carro atualizado (PATCH).')
+      const resposta = await atualizarCarroParcial(idCarro!, patch)
+      toast('sucesso', 'Carro atualizado.')
       avisarClubesDesvinculados(resposta.data.clubesDesvinculados)
       navigate(`/garagem/${idCarro}`)
     } catch (erro) {
       tratarErro(erro)
     } finally {
-      setEnviando(null)
+      setEnviando(false)
     }
   }
 
@@ -306,22 +317,37 @@ export function CarroForm() {
     }
   }
 
-  /** PUT: substituição completa — sem "arquivos", as URLs atuais são mantidas pelo backend. */
-  async function aoSalvarCompleto() {
-    setMensagem(null)
-    setErrosCampos({})
-    if (!original) return
+  function abrirEditorFotos() {
+    setItensFotos(itensDeUrls(original?.fotosCarro))
+    setErroFotos(null)
+    setEditandoFotos(true)
+  }
 
-    setEnviando('PUT')
+  function fecharEditorFotos() {
+    if (salvandoFotos) return
+    setEditandoFotos(false)
+    setItensFotos([])
+  }
+
+  /** Edição: salva a lista final de fotos (ordem, capa, trocas e remoções) sem mexer nos dados. */
+  async function aoSalvarFotos() {
+    if (!idCarro || preparandoFotos) return
+    setErroFotos(null)
+    setSalvandoFotos(true)
+    const { fotos, arquivos } = montarEnvioFotos(itensFotos)
     try {
-      const resposta = await substituirCarro(idCarro!, formParaRegistro(valores, original.fotosCarro), arquivos)
-      toast('sucesso', 'Carro substituído (PUT).')
-      avisarClubesDesvinculados(resposta.data.clubesDesvinculados)
-      navigate(`/garagem/${idCarro}`)
+      const resposta = await salvarFotosCarro(idCarro, fotos, arquivos, (e) =>
+        arquivos.length > 0 ? setProgresso(percentualDoEnvio(e)) : undefined,
+      )
+      setOriginal(resposta.data)
+      setEditandoFotos(false)
+      setItensFotos([])
+      toast('sucesso', 'Fotos atualizadas.')
     } catch (erro) {
-      tratarErro(erro)
+      setErroFotos(mensagemDoErro(erro))
     } finally {
-      setEnviando(null)
+      setSalvandoFotos(false)
+      setProgresso(null)
     }
   }
 
@@ -340,7 +366,7 @@ export function CarroForm() {
 
       {mensagem && <Alerta tipo="erro">{mensagem}</Alerta>}
 
-      <form className="form-secao" onSubmit={ehEdicao ? (e) => e.preventDefault() : aoCriar}>
+      <form className="form-secao" onSubmit={ehEdicao ? aoSalvarAlteracoes : aoCriar}>
         <h2>Identificação</h2>
         <div className="form-grid">
           <CampoTexto
@@ -361,7 +387,7 @@ export function CarroForm() {
           />
           <CampoTexto
             id="placa"
-            rotulo="Placa (7 alfanuméricos)"
+            rotulo="Placa (7 letras ou números)"
             obrigatorio
             maxLength={7}
             value={valores.placa}
@@ -370,7 +396,7 @@ export function CarroForm() {
           />
           <CampoTexto
             id="ano"
-            rotulo="Ano (= 1886)"
+            rotulo="Ano (a partir de 1886)"
             obrigatorio
             type="number"
             value={valores.ano}
@@ -411,7 +437,7 @@ export function CarroForm() {
           />
           <CampoTexto
             id="quantidadeCilindros"
-            rotulo="Cilindros (1..16)"
+            rotulo="Cilindros (1 a 16)"
             obrigatorio
             type="number"
             value={valores.quantidadeCilindros}
@@ -420,7 +446,7 @@ export function CarroForm() {
           />
           <CampoTexto
             id="litragemMotor"
-            rotulo="Litragem (0,049..15,000)"
+            rotulo="Litragem do motor (0,049 a 15 L)"
             obrigatorio
             type="number"
             step="0.001"
@@ -534,7 +560,7 @@ export function CarroForm() {
         <div className="form-grid">
           <CampoTexto
             id="aro"
-            rotulo="Aro (8..32)"
+            rotulo="Aro (8 a 32)"
             obrigatorio
             type="number"
             value={valores.aro}
@@ -543,7 +569,7 @@ export function CarroForm() {
           />
           <CampoTexto
             id="numeroPortas"
-            rotulo="Portas (1..5)"
+            rotulo="Portas (1 a 5)"
             obrigatorio
             type="number"
             value={valores.numeroPortas}
@@ -552,7 +578,7 @@ export function CarroForm() {
           />
           <CampoTexto
             id="numeroAssentos"
-            rotulo="Assentos (1..50)"
+            rotulo="Assentos (1 a 50)"
             obrigatorio
             type="number"
             value={valores.numeroAssentos}
@@ -583,73 +609,44 @@ export function CarroForm() {
           ))}
         </div>
 
-        <h2>Fotos (até {MAX_FOTOS} — jpg/jpeg/png)</h2>
-        {ehEdicao && original && (
+        <h2>Fotos</h2>
+        {ehEdicao && original ? (
+          <div className="form-fotos-edicao">
+            <p className="abreviado">
+              As fotos são salvas separadamente dos dados do carro. A primeira foto é a capa.
+            </p>
+            <div className="form-fotos-carrossel">
+              <CarrosselFotos fotos={original.fotosCarro} alt={`${original.marca} ${original.modelo}`} />
+            </div>
+            <div className="form-acoes">
+              <Botao variante="secundario" onClick={abrirEditorFotos}>
+                Editar fotos
+              </Botao>
+            </div>
+          </div>
+        ) : (
           <>
-            <div className="help-bloco">
-              <strong>PATCH (salvar alterações):</strong> troque cada foto individualmente nos slots abaixo (foto1 =
-              posição 1, foto2 = posição 2). <strong>PUT (substituir tudo):</strong> selecione até {MAX_FOTOS} fotos novas que
-              SUBSTITUEM todas as atuais; sem novas fotos, as URLs atuais são mantidas.
-            </div>
-            <div className="galeria" style={{ marginBottom: 12 }}>
-              {original.fotosCarro.map((url, indice) => (
-                <figure key={indice} className="upload-miniatura">
-                  <img src={url} alt={`Foto atual ${indice + 1}`} />
-                  <figcaption className="abreviado" style={{ fontSize: '0.72rem' }}>
-                    foto{indice + 1}
-                  </figcaption>
-                </figure>
-              ))}
-            </div>
-            <div className="form-grid">
-              <label className="campo">
-                <span className="campo-rotulo">Trocar foto1 (slot 1 — PATCH)</span>
-                <input
-                  className="campo-input"
-                  type="file"
-                  accept="image/jpeg,image/png,.jpg,.jpeg,.png"
-                  onChange={(e) => setFoto1(e.target.files?.[0] ?? null)}
-                />
-              </label>
-              <label className="campo">
-                <span className="campo-rotulo">Trocar foto2 (slot 2 — PATCH)</span>
-                <input
-                  className="campo-input"
-                  type="file"
-                  accept="image/jpeg,image/png,.jpg,.jpeg,.png"
-                  onChange={(e) => setFoto2(e.target.files?.[0] ?? null)}
-                />
-              </label>
-            </div>
+            <p className="abreviado">A primeira foto é a capa do carro. Você pode mudar a ordem antes de cadastrar.</p>
+            <EditorFotos
+              itens={itensFotos}
+              aoMudar={setItensFotos}
+              aoPreparar={setPreparandoFotos}
+              descricao={`${valores.marca} ${valores.modelo}`.trim() || 'Carro'}
+            />
+            <ProgressoEnvio percentual={progresso} />
           </>
         )}
-        <UploadImagens
-          maximo={MAX_FOTOS}
-          arquivos={arquivos}
-          aoMudar={setArquivos}
-          urlsAtuais={ehEdicao && !arquivos.length ? original?.fotosCarro ?? [] : []}
-        />
 
         <div className="form-acoes">
           {!ehEdicao && (
-            <Botao type="submit" carregando={enviando === 'POST'}>
+            <Botao type="submit" carregando={enviando || preparandoFotos}>
               Cadastrar carro
             </Botao>
           )}
           {ehEdicao && (
-            <>
-              <Botao type="submit" carregando={enviando === 'PATCH'} onClick={() => void aoSalvarParcial()}>
-                Salvar alterações (PATCH)
-              </Botao>
-              <Botao
-                variante="secundario"
-                carregando={enviando === 'PUT'}
-                onClick={() => void aoSalvarCompleto()}
-                title="Substituição completa: envia todos os campos; fotos novas substituem todas (ou mantém as URLs atuais)"
-              >
-                Substituir tudo (PUT)
-              </Botao>
-            </>
+            <Botao type="submit" carregando={enviando}>
+              Salvar alterações
+            </Botao>
           )}
           <Botao
             variante="texto"
@@ -659,6 +656,27 @@ export function CarroForm() {
           </Botao>
         </div>
       </form>
+
+      {ehEdicao && original && (
+        <Modal
+          aberto={editandoFotos}
+          titulo="Editar fotos"
+          largo
+          confirmarRotulo="Salvar fotos"
+          confirmarCarregando={salvandoFotos || preparandoFotos}
+          aoConfirmar={() => void aoSalvarFotos()}
+          aoFechar={fecharEditorFotos}
+        >
+          {erroFotos && <Alerta tipo="erro">{erroFotos}</Alerta>}
+          <EditorFotos
+            itens={itensFotos}
+            aoMudar={setItensFotos}
+            aoPreparar={setPreparandoFotos}
+            descricao={`${original.marca} ${original.modelo}`}
+          />
+          <ProgressoEnvio percentual={progresso} />
+        </Modal>
+      )}
     </div>
   )
 }

@@ -18,12 +18,14 @@ import java.util.regex.Pattern;
  * O nome do campo chega via createContextual (BeanProperty): campos
  * identitarios/credenciais ficam ISENTOS (nao podem mudar de conteudo, sob
  * risco de quebrar senhas/tokens/URLs): senha*, accessToken, refreshToken,
- * token*, codigo*, chave*, login, email, url*, telefone, cep, placa, cpf, cnpj.
+ * token*, codigo*, chave*, login, email, url*, fotos*, telefone, cep, placa, cpf, cnpj.
+ * (fotos*: URLs de foto comparadas com as ja gravadas — o MontadorListaFotos so
+ * aceita URLs que ja pertencem a entidade ou "novo:N".)
  */
 public class SanitizadorJsonDeserializer extends ValueDeserializer<String> {
 
     private static final Pattern CAMPOS_ISENTOS = Pattern.compile(
-            "(?i)^(senha|accesstoken|refreshtoken|token|codigo|chave|login|email|url|telefone|cep|placa|cpf|cnpj).*");
+            "(?i)^(senha|accesstoken|refreshtoken|token|codigo|chave|login|email|url|fotos|telefone|cep|placa|cpf|cnpj).*");
 
     private final SanitizadorEntrada sanitizador;
     private final String nomeCampo;

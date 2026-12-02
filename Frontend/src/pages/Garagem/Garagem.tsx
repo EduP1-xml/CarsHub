@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Alerta } from '../../components/Alerta'
 import { Botao } from '../../components/Botao'
@@ -7,7 +7,7 @@ import { EstadoVazio } from '../../components/EstadoVazio'
 import { LoadingPagina } from '../../components/Loading'
 import { Modal } from '../../components/Modal'
 import { Paginacao } from '../../components/Paginacao'
-import { buscarCarro, listarCarros, removerCarro } from '../../api/carros'
+import { listarCarros, removerCarro } from '../../api/carros'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { usePaginacao } from '../../hooks/usePaginacao'
@@ -15,7 +15,7 @@ import type { CarroRespostaDTO } from '../../types/api'
 import { mensagemDoErro } from '../../utils/erros'
 
 /**
- * F13 — garagem (listagem RESUMIDA: idCarro, marca, modelo, placa, nomeProprietario).
+ * F13 — garagem (listagem RESUMIDA: idCarro, marca, modelo, placa, nomeProprietario e a capa).
  * A virada do título: 1º carro → vira COLECIONADOR; excluir o ÚLTIMO → volta a ENTUSIASTA.
  * A UI reage após POST/DELETE (o idUsuario/token NÃO mudam na virada).
  */
@@ -29,38 +29,6 @@ export function Garagem() {
   const [excluindo, setExcluindo] = useState<CarroRespostaDTO | null>(null)
   const [excluindoAgora, setExcluindoAgora] = useState(false)
   const [mensagem, setMensagem] = useState<string | null>(null)
-
-  // A listagem da garagem vem SEM as fotos (projeção resumida do backend):
-  // buscamos o detalhe de cada carro da página para alimentar o carrossel.
-  const [fotosPorCarro, setFotosPorCarro] = useState<Record<string, string[]>>({})
-
-  useEffect(() => {
-    let cancelado = false
-    const ids = envelope.conteudo
-      .map((carro) => carro.idCarro)
-      .filter((idCarro) => !(idCarro in fotosPorCarro))
-    if (ids.length === 0) return
-
-    Promise.allSettled(
-      ids.map((idCarro) =>
-        buscarCarro(idCarro).then((resposta) => [idCarro, resposta.data.fotosCarro] as const),
-      ),
-    ).then((resultados) => {
-      if (cancelado) return
-      setFotosPorCarro((atual) => {
-        const proximo = { ...atual }
-        resultados.forEach((resultado, indice) => {
-          // Falha ao buscar o detalhe → mostra o card como "sem fotos".
-          proximo[ids[indice]] = resultado.status === 'fulfilled' ? resultado.value[1] : []
-        })
-        return proximo
-      })
-    })
-
-    return () => {
-      cancelado = true
-    }
-  }, [envelope.conteudo, fotosPorCarro])
 
   async function aoExcluir() {
     if (!excluindo) return
@@ -130,16 +98,11 @@ export function Garagem() {
               </div>
             </div>
             <div className="card-fotos-carro">
-              {fotosPorCarro[carro.idCarro] !== undefined ? (
-                <CarrosselFotos
-                  fotos={fotosPorCarro[carro.idCarro]}
-                  alt={`${carro.marca} ${carro.modelo}`}
-                />
-              ) : (
-                <div className="carrossel carrossel-carregando">
-                  <span>Carregando fotos...</span>
-                </div>
-              )}
+              {/* FOTOS: a capa já vem na listagem (sem uma chamada de detalhe por carro). */}
+              <CarrosselFotos
+                fotos={carro.fotoCapa ? [carro.fotoCapa] : []}
+                alt={`${carro.marca} ${carro.modelo}`}
+              />
             </div>
           </div>
           <div className="card-acoes">
