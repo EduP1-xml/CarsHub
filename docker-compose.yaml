@@ -41,6 +41,23 @@ services:
       rustfs:
         condition: service_started
 
+  # Frontend React: build do Vite servido pelo nginx. Publicado na 5173 porque
+  # é a origem liberada no CORS do backend (FRONTEND_URL). Para abrir o
+  # navegador sozinho quando tudo subir, use o iniciar.ps1 na raiz.
+  frontend:
+    build: ./Frontend
+    container_name: carshub-frontend
+    restart: on-failure
+    ports:
+      - "5173:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      - backend
+
   # 1.5 UPLOADS: storage compativel com S3 — RustFS, substituto do MinIO
   # (cujas imagens sairam do Docker Hub). API S3 na porta 9000 e console
   # web em http://localhost:9001.

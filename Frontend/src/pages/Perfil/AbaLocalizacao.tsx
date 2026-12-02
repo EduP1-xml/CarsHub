@@ -7,7 +7,7 @@ import { useToast } from '../../context/ToastContext'
 import { obterPosicaoGps } from '../../hooks/useGeolocalizacao'
 import { useLocalizacaoPerfil } from '../../hooks/useLocalizacaoPerfil'
 import { formatarCoordenada, lerCoordenada, propsCampoCoordenada, validarParCoordenadas } from '../../utils/coordenadas'
-import { extrairErro, mensagemDoErro } from '../../utils/erros'
+import { mensagemDoErro } from '../../utils/erros'
 
 /**
  * F8/F35 — localização do perfil.
@@ -28,15 +28,42 @@ export function AbaLocalizacao({ ator }: { ator: Ator }) {
   const ehPrestador = ator === 'mecanicos' || ator === 'guinchos'
   const semLocalizacao = 'Nenhuma localização salva'
 
+  /** PUT da localização + toast + recarrega o placeholder. Devolve false se a API recusar. */
+  async function gravar(lat: string, long: string) {
+    try {
+      await atualizarLocalizacao(ator, {
+        latitude: lerCoordenada(lat),
+        longitude: lerCoordenada(long),
+      })
+      toast('sucesso', 'Localização atualizada com sucesso.') // 204 sem corpo — confirmação local
+      perfil.recarregar() // placeholder passa a mostrar a coordenada recém-salva
+      return true
+    } catch (erro) {
+      setMensagem(mensagemDoErro(erro))
+      return false
+    }
+  }
+
+  /**
+   * "Usar meu GPS": pega a posição e JÁ salva no perfil. Os campos ficam
+   * preenchidos com o que foi salvo, então "Salvar localização" vira opcional.
+   */
   async function usarGps() {
     setMensagem(null)
     setBuscandoGps(true)
     try {
-      const posicao = await obterPosicaoGps()
-      setLatitude(String(posicao.latitude))
-      setLongitude(String(posicao.longitude))
-    } catch (erro) {
-      setMensagem(erro instanceof Error ? erro.message : mensagemDoErro(erro))
+      let posicao
+      try {
+        posicao = await obterPosicaoGps()
+      } catch (erro) {
+        setMensagem(erro instanceof Error ? erro.message : mensagemDoErro(erro))
+        return
+      }
+      const lat = String(posicao.latitude)
+      const long = String(posicao.longitude)
+      setLatitude(lat)
+      setLongitude(long)
+      await gravar(lat, long)
     } finally {
       setBuscandoGps(false)
     }
@@ -65,18 +92,10 @@ export function AbaLocalizacao({ ator }: { ator: Ator }) {
 
     setEnviando(true)
     try {
-      await atualizarLocalizacao(ator, {
-        latitude: lerCoordenada(latitude),
-        longitude: lerCoordenada(longitude),
-      })
-      toast('sucesso', 'Localização atualizada com sucesso.') // 204 sem corpo — confirmação local
-      setLatitude('')
-      setLongitude('')
-      perfil.recarregar() // placeholder passa a mostrar a coordenada recém-salva
-    } catch (erro) {
-      const normalizado = extrairErro(erro)
-      setMensagem(mensagemDoErro(erro))
-      void normalizado
+      if (await gravar(latitude, longitude)) {
+        setLatitude('')
+        setLongitude('')
+      }
     } finally {
       setEnviando(false)
     }
@@ -88,6 +107,9 @@ export function AbaLocalizacao({ ator }: { ator: Ator }) {
         Sua localização é usada como <strong>último recurso</strong> ao solicitar serviços (GPS &gt; endereço digitado
         &gt; perfil) e como centro padrão do painel de chamados dos prestadores. Ela também é atualizada
         automaticamente sempre que você usa o GPS ou um endereço nessas telas.
+        <br />
+        <strong>Usar meu GPS</strong> já salva a localização no perfil. Para coordenadas digitadas à mão, clique em{' '}
+        <strong>Salvar localização</strong>.
       </div>
       {mensagem && <Alerta tipo="erro">{mensagem}</Alerta>}
       <form className="form-grid" onSubmit={aoSalvar}>
@@ -108,10 +130,10 @@ export function AbaLocalizacao({ ator }: { ator: Ator }) {
           onChange={(e) => setLongitude(e.target.value)}
         />
         <div className="campo-largo form-acoes">
-          <Botao variante="secundario" carregando={buscandoGps} onClick={usarGps}>
+          <Botao variante="secundario" carregando={buscandoGps} disabled={enviando} onClick={usarGps}>
             Usar meu GPS
           </Botao>
-          <Botao type="submit" carregando={enviando}>
+          <Botao type="submit" carregando={enviando} disabled={buscandoGps}>
             Salvar localização
           </Botao>
         </div>

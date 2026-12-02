@@ -38,15 +38,15 @@ A expressão "sinal de escuta" indica o que a banca quer ver: uma mudança peque
 
 | Regra | Onde está fixa |
 |---|---|
-| Máximo de 2 fotos por carro | [CarroService.java](../src/main/java/carshub/com/br/backend/services/CarroService.java) — 3 ocorrências da mensagem "no máximo 2 fotos" (POST, PUT e PATCH) |
-| Máximo de 3 fotos por evento | [EventoService.java](../src/main/java/carshub/com/br/backend/services/EventoService.java) — 3 ocorrências da mensagem "no máximo 3 fotos" |
-| `maximo={2}` e o título "Fotos (máx. 2…)" | [CarroForm.tsx](../Frontend/src/pages/Garagem/CarroForm.tsx) |
-| `maximo={3}` e o título "Fotos (máx. 3…)" | [EventoForm.tsx](../Frontend/src/pages/Organizador/EventoForm.tsx) |
-| Comentários "máx 2" e "máx 3" | [api/carros.ts](../Frontend/src/api/carros.ts), [api/eventos.ts](../Frontend/src/api/eventos.ts) |
+| Máximo de 2 fotos por carro | [CarroService.java](../../../src/main/java/carshub/com/br/backend/services/CarroService.java) — 3 ocorrências da mensagem "no máximo 2 fotos" (POST, PUT e PATCH) |
+| Máximo de 3 fotos por evento | [EventoService.java](../../../src/main/java/carshub/com/br/backend/services/EventoService.java) — 3 ocorrências da mensagem "no máximo 3 fotos" |
+| `maximo={2}` e o título "Fotos (máx. 2…)" | [CarroForm.tsx](../../../Frontend/src/pages/Garagem/CarroForm.tsx) |
+| `maximo={3}` e o título "Fotos (máx. 3…)" | [EventoForm.tsx](../../../Frontend/src/pages/Organizador/EventoForm.tsx) |
+| Comentários "máx 2" e "máx 3" | [api/carros.ts](../../../Frontend/src/api/carros.ts), [api/eventos.ts](../../../Frontend/src/api/eventos.ts) |
 
 Não existe uma constante única. Subir para 5 hoje exige editar oito ou mais pontos e manter backend e frontend sincronizados à mão.
 
-### 2.2 Componente de upload atual ([UploadImagens.tsx](../Frontend/src/components/UploadImagens.tsx))
+### 2.2 Componente de upload atual ([UploadImagens.tsx](../../../Frontend/src/components/UploadImagens.tsx))
 
 - ✅ Já aceita várias fotos (`multiple`) e valida formato e tamanho no próprio navegador.
 - ❌ **Não tem arrastar e soltar.** O único caminho é o botão "Adicionar foto".
@@ -60,29 +60,29 @@ Não existe uma constante única. Subir para 5 hoje exige editar oito ou mais po
 
 | Entidade | Como a edição funciona hoje | Problema |
 |---|---|---|
-| Carro, PATCH | Partes `foto1` e `foto2`, trocadas por posição ([CarroService.java](../src/main/java/carshub/com/br/backend/services/CarroService.java) `aplicarFotoNoSlot`) | Não escala para 5 posições. Não permite remover uma foto, reordenar nem escolher a capa. Pode gravar `null` no meio da lista. |
+| Carro, PATCH | Partes `foto1` e `foto2`, trocadas por posição ([CarroService.java](../../../src/main/java/carshub/com/br/backend/services/CarroService.java) `aplicarFotoNoSlot`) | Não escala para 5 posições. Não permite remover uma foto, reordenar nem escolher a capa. Pode gravar `null` no meio da lista. |
 | Carro, PUT | `arquivos` substitui todas as fotos; sem arquivos, vale `urlFotoCarro` do JSON | Para trocar uma foto, o usuário precisa reenviar todas. |
 | Evento, PUT e PATCH | `arquivos` substitui todas; sem arquivos, vale `urlFotoEvento` do JSON | Mesmo problema. |
-| Tela do carro ([CarroForm.tsx](../Frontend/src/pages/Garagem/CarroForm.tsx)) | Explica "PATCH… foto1 = posição 1… PUT (substituir tudo)" ao usuário final | Linguagem de API exposta para o usuário. |
+| Tela do carro ([CarroForm.tsx](../../../Frontend/src/pages/Garagem/CarroForm.tsx)) | Explica "PATCH… foto1 = posição 1… PUT (substituir tudo)" ao usuário final | Linguagem de API exposta para o usuário. |
 
 ⚠️ **Risco já existente:** no PUT, as listas `urlFotoCarro` e `urlFotoEvento` do JSON são gravadas **sem verificar se as URLs pertencem à entidade**. Qualquer URL externa pode virar foto do carro ou do evento. O novo contrato (seção 4, B3) corrige isso.
 
 ### 2.4 Persistência e limites de tamanho
 
-- `fotosCarro` ([Carro.java](../src/main/java/carshub/com/br/backend/models/entities/Carro.java)) e `urlFotoEvento` ([Evento.java](../src/main/java/carshub/com/br/backend/models/entities/Evento.java)) são `@ElementCollection List<String>` **sem `@OrderColumn`**. O banco não guarda a ordem: ela depende da ordem de inserção e **não é garantida**. Sem uma coluna de ordem, não existe "capa" confiável.
-- Em [application.yaml](../src/main/resources/application.yaml), `max-file-size` e `max-request-size` valem **100MB**. Com até 5 arquivos por requisição, o limite por requisição é atingido antes do limite por arquivo.
+- `fotosCarro` ([Carro.java](../../../src/main/java/carshub/com/br/backend/models/entities/Carro.java)) e `urlFotoEvento` ([Evento.java](../../../src/main/java/carshub/com/br/backend/models/entities/Evento.java)) são `@ElementCollection List<String>` **sem `@OrderColumn`**. O banco não guarda a ordem: ela depende da ordem de inserção e **não é garantida**. Sem uma coluna de ordem, não existe "capa" confiável.
+- Em [application.yaml](../../../src/main/resources/application.yaml), `max-file-size` e `max-request-size` valem **100MB**. Com até 5 arquivos por requisição, o limite por requisição é atingido antes do limite por arquivo.
 - `ddl-auto: update` adiciona a coluna nova automaticamente, mas **não preenche** a ordem das fotos que já existem. É preciso um script SQL.
 
 ### 2.5 Exibição
 
-- [Garagem.tsx](../Frontend/src/pages/Garagem/Garagem.tsx) faz **uma chamada de detalhe por carro** só para buscar as fotos, porque a projeção da listagem não traz nenhuma ([CarroGaragemProjecaoDTO.java](../src/main/java/carshub/com/br/backend/models/dtos/carros/CarroGaragemProjecaoDTO.java)). Com a capa definida, basta trazer **uma URL** na projeção.
-- [Catalogo.tsx](../Frontend/src/pages/Catalogo/Catalogo.tsx) já usa `fotos[0]` como capa. Com a ordem persistida, isso passa a ser a escolha do organizador.
-- [CatalogoDetalhe.tsx](../Frontend/src/pages/Catalogo/CatalogoDetalhe.tsx) e [EventoDetalhe.tsx](../Frontend/src/pages/Organizador/EventoDetalhe.tsx) mostram as fotos lado a lado, enquanto [CarroDetalhe.tsx](../Frontend/src/pages/Garagem/CarroDetalhe.tsx) já usa o [CarrosselFotos.tsx](../Frontend/src/components/CarrosselFotos.tsx). Com 5 fotos, o carrossel funciona melhor.
+- [Garagem.tsx](../../../Frontend/src/pages/Garagem/Garagem.tsx) faz **uma chamada de detalhe por carro** só para buscar as fotos, porque a projeção da listagem não traz nenhuma ([CarroGaragemProjecaoDTO.java](../../../src/main/java/carshub/com/br/backend/models/dtos/carros/CarroGaragemProjecaoDTO.java)). Com a capa definida, basta trazer **uma URL** na projeção.
+- [Catalogo.tsx](../../../Frontend/src/pages/Catalogo/Catalogo.tsx) já usa `fotos[0]` como capa. Com a ordem persistida, isso passa a ser a escolha do organizador.
+- [CatalogoDetalhe.tsx](../../../Frontend/src/pages/Catalogo/CatalogoDetalhe.tsx) e [EventoDetalhe.tsx](../../../Frontend/src/pages/Organizador/EventoDetalhe.tsx) mostram as fotos lado a lado, enquanto [CarroDetalhe.tsx](../../../Frontend/src/pages/Garagem/CarroDetalhe.tsx) já usa o [CarrosselFotos.tsx](../../../Frontend/src/components/CarrosselFotos.tsx). Com 5 fotos, o carrossel funciona melhor.
 
 ### 2.6 Fotos únicas (fora do limite de 5, mas ganham com a câmera)
 
-- Foto inicial e foto final do serviço ([SecaoFotoInicial.tsx](../Frontend/src/components/servicos/SecaoFotoInicial.tsx), [SecaoFotoFinal.tsx](../Frontend/src/components/servicos/SecaoFotoFinal.tsx)): são **o caso mais natural para a câmera**. O colecionador e o mecânico estão ao lado do carro, no celular.
-- Foto de perfil ([AbaFoto.tsx](../Frontend/src/pages/Perfil/AbaFoto.tsx)): pode oferecer a câmera frontal (selfie).
+- Foto inicial e foto final do serviço ([SecaoFotoInicial.tsx](../../../Frontend/src/components/servicos/SecaoFotoInicial.tsx), [SecaoFotoFinal.tsx](../../../Frontend/src/components/servicos/SecaoFotoFinal.tsx)): são **o caso mais natural para a câmera**. O colecionador e o mecânico estão ao lado do carro, no celular.
+- Foto de perfil ([AbaFoto.tsx](../../../Frontend/src/pages/Perfil/AbaFoto.tsx)): pode oferecer a câmera frontal (selfie).
 
 ---
 
@@ -101,8 +101,8 @@ Não existe uma constante única. Subir para 5 hoje exige editar oito ou mais po
 Legenda de esforço: **P** = até meio dia · **M** = 1 a 2 dias · **G** = 3 dias ou mais.
 
 ### B1. Limite configurável e centralizado — **P**
-- Criar `app.fotos.maximo: 5` em [application.yaml](../src/main/resources/application.yaml), com override por `.env` (`FOTOS_MAXIMO`), e ler o valor num único lugar (`@Value` ou `@ConfigurationProperties`).
-- Trocar as 6 verificações fixas de [CarroService.java](../src/main/java/carshub/com/br/backend/services/CarroService.java) e [EventoService.java](../src/main/java/carshub/com/br/backend/services/EventoService.java) por um validador comum, por exemplo `ValidadorFotos.validarQuantidade(total)`, com a mensagem "É permitido enviar no máximo {n} fotos."
+- Criar `app.fotos.maximo: 5` em [application.yaml](../../../src/main/resources/application.yaml), com override por `.env` (`FOTOS_MAXIMO`), e ler o valor num único lugar (`@Value` ou `@ConfigurationProperties`).
+- Trocar as 6 verificações fixas de [CarroService.java](../../../src/main/java/carshub/com/br/backend/services/CarroService.java) e [EventoService.java](../../../src/main/java/carshub/com/br/backend/services/EventoService.java) por um validador comum, por exemplo `ValidadorFotos.validarQuantidade(total)`, com a mensagem "É permitido enviar no máximo {n} fotos."
 
 ### B2. Ordem persistida (capa = posição 0) + task de URLs nulas — **P**
 - Adicionar `@OrderColumn` em `Carro.fotosCarro`, `Evento.urlFotoEvento` e `Clube.fotosClube`, seguindo a convenção de nomes do projeto: `ordemFoto_Carro`, `ordemFoto_Evento` e `ordemFoto_Clube`.
@@ -138,10 +138,10 @@ As regras ficam num helper comum (`MontadorListaFotos`), reaproveitado por carro
 
 **PUT e PATCH de dados** passam a ser `application/json` e **não mexem em fotos**. Para o POST de criação nada muda: as fotos chegam em `arquivos` na ordem escolhida e a primeira é a capa.
 
-Depois disso, remover `foto1`/`foto2` do [CarroController.java](../src/main/java/carshub/com/br/backend/controllers/CarroController.java), o método `aplicarFotoNoSlot` e os campos `urlFotoCarro`/`urlFotoEvento`/`fotosClube` dos DTOs de entrada (inclusive do POST, que hoje aceita URLs livres). O único cliente da API é o frontend do projeto, então não há consumidores externos para manter compatíveis.
+Depois disso, remover `foto1`/`foto2` do [CarroController.java](../../../src/main/java/carshub/com/br/backend/controllers/CarroController.java), o método `aplicarFotoNoSlot` e os campos `urlFotoCarro`/`urlFotoEvento`/`fotosClube` dos DTOs de entrada (inclusive do POST, que hoje aceita URLs livres). O único cliente da API é o frontend do projeto, então não há consumidores externos para manter compatíveis.
 
 ### B4. Capa na listagem da garagem — **P**
-- Incluir `fotoCapa` (`String`, pode ser `null`) em [CarroGaragemProjecaoDTO.java](../src/main/java/carshub/com/br/backend/models/dtos/carros/CarroGaragemProjecaoDTO.java), buscada por subconsulta da foto com `ordem_Foto = 0` na query de [CarroRepository.java](../src/main/java/carshub/com/br/backend/repositories/CarroRepository.java).
+- Incluir `fotoCapa` (`String`, pode ser `null`) em [CarroGaragemProjecaoDTO.java](../../../src/main/java/carshub/com/br/backend/models/dtos/carros/CarroGaragemProjecaoDTO.java), buscada por subconsulta da foto com `ordem_Foto = 0` na query de [CarroRepository.java](../../../src/main/java/carshub/com/br/backend/repositories/CarroRepository.java).
 - Com isso, a garagem deixa de fazer uma chamada por carro (ver 2.5).
 
 ### B5. Tamanho de upload coerente com 5 fotos — **P**
@@ -160,13 +160,13 @@ Depois disso, remover `foto1`/`foto2` do [CarroController.java](../src/main/java
 | Requisição multipart inteira | `spring.servlet.multipart.max-request-size: 101MB` (100MB de fotos + 1MB de dados) | Última barreira do Tomcat, só para abuso |
 | Requisições JSON comuns (sem foto) | Novo filtro `LimiteCorpoRequisicaoFilter` em `config/`: rejeita com **413** um corpo `application/json` acima de **1MB**, pelo `Content-Length` ou lendo até o limite quando o cabeçalho não vier | Hoje não existe teto para JSON no Spring MVC. Fecha o envio de corpos gigantes. |
 
-  - Todos os valores ficam em [application.yaml](../src/main/resources/application.yaml) com override por `.env`: `UPLOAD_MAX_FOTO=20MB`, `UPLOAD_MAX_TOTAL_FOTOS=100MB`, `LIMITE_DADOS_REQUISICAO=1MB`. O `max-request-size` é derivado: total de fotos + limite de dados.
-  - O filtro de tamanho complementa o [RateLimitFilter.java](../src/main/java/carshub/com/br/backend/config/RateLimitFilter.java), que já limita a **frequência** de requisições. Juntos, os dois cobrem o volume (tamanho) e a repetição (quantidade).
-  - Mensagens de 413 diferentes em [GlobalException.java](../src/main/java/carshub/com/br/backend/exceptions/GlobalException.java):
+  - Todos os valores ficam em [application.yaml](../../../src/main/resources/application.yaml) com override por `.env`: `UPLOAD_MAX_FOTO=20MB`, `UPLOAD_MAX_TOTAL_FOTOS=100MB`, `LIMITE_DADOS_REQUISICAO=1MB`. O `max-request-size` é derivado: total de fotos + limite de dados.
+  - O filtro de tamanho complementa o [RateLimitFilter.java](../../../src/main/java/carshub/com/br/backend/config/RateLimitFilter.java), que já limita a **frequência** de requisições. Juntos, os dois cobrem o volume (tamanho) e a repetição (quantidade).
+  - Mensagens de 413 diferentes em [GlobalException.java](../../../src/main/java/carshub/com/br/backend/exceptions/GlobalException.java):
     - foto acima de 20MB → "A foto excede o limite de 20MB.";
     - soma das fotos acima de 100MB → "O conjunto de fotos excede o limite de 100MB por envio.";
     - dados acima do teto → "A requisição excede o tamanho permitido." (mensagem genérica, sem detalhar o limite para quem está abusando).
-  - Atualizar [validarImagemLocal](../Frontend/src/api/client.ts) e o texto de ajuda do componente ("até 20MB por foto · até 100MB no total").
+  - Atualizar [validarImagemLocal](../../../Frontend/src/api/client.ts) e o texto de ajuda do componente ("até 20MB por foto · até 100MB no total").
 - **Na prática**, a compressão obrigatória (F0) deixa cada foto em cerca de 0,5 a 2 MB, então 5 fotos somam menos de 10MB. Mesmo assim, o frontend confere **depois da compressão** se cada foto tem até 20MB e se **a soma das fotos** fica em até 100MB, e avisa o usuário antes de enviar.
 - Os limites do servidor continuam valendo como última barreira, inclusive para clientes que não passem pela compressão (por exemplo, testes de API ou chamadas diretas).
 - **Testes (incluir no B6):**
@@ -177,7 +177,7 @@ Depois disso, remover `foto1`/`foto2` do [CarroController.java](../src/main/java
   - JSON comum de tamanho normal → sem impacto.
 
 ### B6. Testes — **P**
-- Atualizar [CarroIntegrationTest.java](../src/test/java/carshub/com/br/backend/controllers/CarroIntegrationTest.java). Os testes "PATCH troca as fotos slot a slot e valida o limite de 2" passam a testar o novo contrato. Atualizar também os testes de clube e de evento (PUT/PATCH de dados em JSON, limite com 422).
+- Atualizar [CarroIntegrationTest.java](../../../src/test/java/carshub/com/br/backend/controllers/CarroIntegrationTest.java). Os testes "PATCH troca as fotos slot a slot e valida o limite de 2" passam a testar o novo contrato. Atualizar também os testes de clube e de evento (PUT/PATCH de dados em JSON, limite com 422).
 - Casos novos para carro, evento e clube:
   - troca só a foto de uma posição;
   - aceita 5 fotos e rejeita 6;
@@ -214,11 +214,11 @@ A compressão no navegador é **obrigatória em todo upload de imagem da aplica�
   - se a versão comprimida ficar **maior** que a original (imagem pequena ou já otimizada), envia a original.
 - Todos os pontos de upload usam essa função antes de validar e de enviar:
   - `EditorFotos` (carro e evento, F1);
-  - [SecaoFotoInicial.tsx](../Frontend/src/components/servicos/SecaoFotoInicial.tsx) e [SecaoFotoFinal.tsx](../Frontend/src/components/servicos/SecaoFotoFinal.tsx) (F5);
-  - [AbaFoto.tsx](../Frontend/src/pages/Perfil/AbaFoto.tsx) / [UploadImagens.tsx](../Frontend/src/components/UploadImagens.tsx) (foto de perfil, F5).
-- A validação local ([validarImagemLocal](../Frontend/src/api/client.ts)) roda **sobre o arquivo já comprimido**: até 20MB por foto e até 100MB somando **apenas as fotos** do envio (B5). Os demais dados do formulário não entram nessa conta.
+  - [SecaoFotoInicial.tsx](../../../Frontend/src/components/servicos/SecaoFotoInicial.tsx) e [SecaoFotoFinal.tsx](../../../Frontend/src/components/servicos/SecaoFotoFinal.tsx) (F5);
+  - [AbaFoto.tsx](../../../Frontend/src/pages/Perfil/AbaFoto.tsx) / [UploadImagens.tsx](../../../Frontend/src/components/UploadImagens.tsx) (foto de perfil, F5).
+- A validação local ([validarImagemLocal](../../../Frontend/src/api/client.ts)) roda **sobre o arquivo já comprimido**: até 20MB por foto e até 100MB somando **apenas as fotos** do envio (B5). Os demais dados do formulário não entram nessa conta.
 - Durante a compressão, mostrar o estado "Preparando fotos…", porque com 5 fotos de celular ela pode levar 1 ou 2 segundos.
-- Registrar a regra no comentário do helper e no [leiame.txt](../leiame.txt) ("toda imagem é comprimida no navegador antes do envio").
+- Registrar a regra no comentário do helper e no [leiame.txt](../../../leiame.txt) ("toda imagem é comprimida no navegador antes do envio").
 
 ### F1. Novo componente `EditorFotos` (substitui o `UploadImagens` nos formulários de carro e evento) — **M**
 
@@ -244,25 +244,25 @@ Estado interno: uma lista ordenada de itens `{ tipo: 'existente', url } | { tipo
 Além dos itens da tabela, cada miniatura tem o botão **"Trocar"**, que substitui só a foto daquela posição. As miniaturas do editor são a única tela com várias fotos sem carrossel, porque é onde o usuário organiza a ordem.
 
 ### F2. Integração no formulário de carro — **P**
-- Em [CarroForm.tsx](../Frontend/src/pages/Garagem/CarroForm.tsx): remover o bloco de troca por posição (`foto1`/`foto2`, `setFoto1`/`setFoto2`), a galeria duplicada e o texto "PATCH… PUT (substituir tudo)".
+- Em [CarroForm.tsx](../../../Frontend/src/pages/Garagem/CarroForm.tsx): remover o bloco de troca por posição (`foto1`/`foto2`, `setFoto1`/`setFoto2`), a galeria duplicada e o texto "PATCH… PUT (substituir tudo)".
   - **Criação:** `<EditorFotos>` dentro do formulário.
   - **Edição:** o formulário salva só os dados, com um único botão "Salvar alterações". O botão **"Editar fotos"** abre um modal com o `<EditorFotos>` e "Salvar fotos", que chama o endpoint B3.
-- Em [api/carros.ts](../Frontend/src/api/carros.ts): PATCH em JSON e nova `salvarFotosCarro(id, itens)`.
-- Em [types/api.ts](../Frontend/src/types/api.ts): `fotoCapa` na resposta e sem campos de URL de foto nos DTOs de entrada.
+- Em [api/carros.ts](../../../Frontend/src/api/carros.ts): PATCH em JSON e nova `salvarFotosCarro(id, itens)`.
+- Em [types/api.ts](../../../Frontend/src/types/api.ts): `fotoCapa` na resposta e sem campos de URL de foto nos DTOs de entrada.
 
 ### F3. Integração nos formulários de evento e de clube — **P**
-- Em [EventoForm.tsx](../Frontend/src/pages/Organizador/EventoForm.tsx) e [ClubeForm.tsx](../Frontend/src/pages/Clubes/ClubeForm.tsx): o mesmo modelo do F2 (editor na criação, modal "Editar fotos" na edição). Sai o aviso "As fotos selecionadas substituirão todas as atuais".
-- Em [api/eventos.ts](../Frontend/src/api/eventos.ts) e [api/clubes.ts](../Frontend/src/api/clubes.ts): mesmo ajuste do F2.
+- Em [EventoForm.tsx](../../../Frontend/src/pages/Organizador/EventoForm.tsx) e [ClubeForm.tsx](../../../Frontend/src/pages/Clubes/ClubeForm.tsx): o mesmo modelo do F2 (editor na criação, modal "Editar fotos" na edição). Sai o aviso "As fotos selecionadas substituirão todas as atuais".
+- Em [api/eventos.ts](../../../Frontend/src/api/eventos.ts) e [api/clubes.ts](../../../Frontend/src/api/clubes.ts): mesmo ajuste do F2.
 
 ### F4. Exibição com capa — **P**
-- [Garagem.tsx](../Frontend/src/pages/Garagem/Garagem.tsx): mostrar `fotoCapa` no card e **remover o `useEffect` que busca o detalhe de cada carro**. O carrossel completo continua no detalhe.
-- [CatalogoDetalhe.tsx](../Frontend/src/pages/Catalogo/CatalogoDetalhe.tsx) e [EventoDetalhe.tsx](../Frontend/src/pages/Organizador/EventoDetalhe.tsx): trocar a galeria lado a lado pelo [CarrosselFotos.tsx](../Frontend/src/components/CarrosselFotos.tsx) com `abrirEmNovaAba`.
-- [Catalogo.tsx](../Frontend/src/pages/Catalogo/Catalogo.tsx): nenhuma mudança de código (`fotos[0]` já é a capa), apenas conferir o resultado.
+- [Garagem.tsx](../../../Frontend/src/pages/Garagem/Garagem.tsx): mostrar `fotoCapa` no card e **remover o `useEffect` que busca o detalhe de cada carro**. O carrossel completo continua no detalhe.
+- [CatalogoDetalhe.tsx](../../../Frontend/src/pages/Catalogo/CatalogoDetalhe.tsx) e [EventoDetalhe.tsx](../../../Frontend/src/pages/Organizador/EventoDetalhe.tsx): trocar a galeria lado a lado pelo [CarrosselFotos.tsx](../../../Frontend/src/components/CarrosselFotos.tsx) com `abrirEmNovaAba`.
+- [Catalogo.tsx](../../../Frontend/src/pages/Catalogo/Catalogo.tsx): nenhuma mudança de código (`fotos[0]` já é a capa), apenas conferir o resultado.
 - Regra geral: toda tela que exibe **mais de 1 foto de uma galeria** usa o carrossel. As evidências do serviço (foto inicial e finais) ficam em seções separadas, porque cada uma é de uma etapa diferente.
 
 ### F5. Câmera nas fotos únicas — **P**
-- [SecaoFotoInicial.tsx](../Frontend/src/components/servicos/SecaoFotoInicial.tsx) e [SecaoFotoFinal.tsx](../Frontend/src/components/servicos/SecaoFotoFinal.tsx): no celular, mostrar dois botões ("Tirar foto" com `capture="environment"` e "Galeria"), usando a mesma compressão do F0.
-- [AbaFoto.tsx](../Frontend/src/pages/Perfil/AbaFoto.tsx) via [UploadImagens.tsx](../Frontend/src/components/UploadImagens.tsx) no modo `unico`: botão "Tirar selfie" com `capture="user"`.
+- [SecaoFotoInicial.tsx](../../../Frontend/src/components/servicos/SecaoFotoInicial.tsx) e [SecaoFotoFinal.tsx](../../../Frontend/src/components/servicos/SecaoFotoFinal.tsx): no celular, mostrar dois botões ("Tirar foto" com `capture="environment"` e "Galeria"), usando a mesma compressão do F0.
+- [AbaFoto.tsx](../../../Frontend/src/pages/Perfil/AbaFoto.tsx) via [UploadImagens.tsx](../../../Frontend/src/components/UploadImagens.tsx) no modo `unico`: botão "Tirar selfie" com `capture="user"`.
 - As regras de negócio não mudam: a foto de perfil continua sendo **1 para todos os tipos de usuário**, e a foto inicial continua imutável (422).
 
 ### F6. Linguagem de usuário em todo o projeto — **P**

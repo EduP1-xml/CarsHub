@@ -20,9 +20,9 @@ Ganhos esperados:
 
 | Tela | Como o endereço entra | Encaixe do CEP |
 |---|---|---|
-| **Formulário de evento** ([EventoForm.tsx](../../Frontend/src/pages/Organizador/EventoForm.tsx)) | Campos separados: rua, número, complemento, bairro, cidade, UF e CEP. Ao salvar, o backend localiza o endereço no mapa (Google Geocoding, bloqueante). | **Direto.** É o caso principal. |
-| **Novo serviço** ([NovoServico.tsx](../../Frontend/src/pages/Servicos/NovoServico.tsx)) | Prioridade: GPS (latitude + longitude) → **endereço digitado em texto livre** ("Ou endereço da ocorrência") → localização do perfil. | **Opcional.** Trocar o texto livre por CEP + número + complemento, montando o endereço. Fica mais confiável, mas muda o fluxo de uma tela já validada. |
-| **Perfil > Localização** ([AbaLocalizacao.tsx](../../Frontend/src/pages/Perfil/AbaLocalizacao.tsx)) | Latitude e longitude, com geocodificação reversa (coordenada → endereço) pelo Google. Ninguém digita CEP. | **Não se aplica.** |
+| **Formulário de evento** ([EventoForm.tsx](../../../Frontend/src/pages/Organizador/EventoForm.tsx)) | Campos separados: rua, número, complemento, bairro, cidade, UF e CEP. Ao salvar, o backend localiza o endereço no mapa (Google Geocoding, bloqueante). | **Direto.** É o caso principal. |
+| **Novo serviço** ([NovoServico.tsx](../../../Frontend/src/pages/Servicos/NovoServico.tsx)) | Prioridade: GPS (latitude + longitude) → **endereço digitado em texto livre** ("Ou endereço da ocorrência") → localização do perfil. | **Opcional.** Trocar o texto livre por CEP + número + complemento, montando o endereço. Fica mais confiável, mas muda o fluxo de uma tela já validada. |
+| **Perfil > Localização** ([AbaLocalizacao.tsx](../../../Frontend/src/pages/Perfil/AbaLocalizacao.tsx)) | Latitude e longitude, com geocodificação reversa (coordenada → endereço) pelo Google. Ninguém digita CEP. | **Não se aplica.** |
 
 No backend, o CEP aparece em `Evento`, em `Entusiasta` (endereço embutido, `cepEndereco_Entusiasta`) e em `EnderecoOcorrencia` (serviços).
 
@@ -76,7 +76,7 @@ No backend, o CEP aparece em `Evento`, em `Entusiasta` (endereço embutido, `cep
 `GET /api/carshub/enderecos/cep/{cep}`: o backend consulta o ViaCEP, com o BrasilAPI de reserva.
 
 - **Prós:**
-  - segue o **padrão que o projeto já usa na geocodificação** ([GeocodificacaoService](../../src/main/java/carshub/com/br/backend/services/geocodificacao)): tempo limite, novas tentativas e bloqueio temporário (circuit breaker) quando o serviço externo falha;
+  - segue o **padrão que o projeto já usa na geocodificação** ([GeocodificacaoService](../../../src/main/java/carshub/com/br/backend/services/geocodificacao)): tempo limite, novas tentativas e bloqueio temporário (circuit breaker) quando o serviço externo falha;
   - **cache** das respostas, porque CEP quase não muda: um evento editado várias vezes não refaz a consulta;
   - o frontend continua falando **só com a nossa API**, já coberta pelo `RateLimitFilter` e pela validação;
   - nos testes, o cliente HTTP é substituído por um simulado, como já fazemos com o Google (`@MockitoBean`);
