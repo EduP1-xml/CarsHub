@@ -40,6 +40,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -207,24 +208,33 @@ class ClubeIntegrationTest extends TesteIntegracaoBase {
     }
 
     @Test
-    @DisplayName("PUT com 6 arquivos ou 6 URLs no JSON -> 422")
+    @DisplayName("fotos do clube: 5 aceitas, 6 -> 422 sem gravar nada; so o admin edita as fotos")
     void limiteDeFotosNaEdicao() throws Exception {
         UUID idClube = criarClubeFuscas();
 
-        MockMultipartHttpServletRequestBuilder seisArquivos = multipart(HttpMethod.PUT, BASE + "/{id}", idClube);
-        seisArquivos.file(dados(corpoClube("Fuscas " + sufixo, filtroFuscas())));
-        for (int i = 1; i <= 6; i++) {
-            seisArquivos.file(foto(i));
+        MockMultipartHttpServletRequestBuilder cinco = multipart(HttpMethod.PUT, BASE + "/{id}/fotos", idClube);
+        cinco.file(dados("{\"fotos\":[\"novo:0\",\"novo:1\",\"novo:2\",\"novo:3\",\"novo:4\"]}"));
+        for (int i = 0; i < 5; i++) {
+            cinco.file(foto(i));
         }
-        mockMvc.perform(seisArquivos.with(csrfToken()).header("Authorization", tokenDe(admin)))
-                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(cinco.with(csrfToken()).header("Authorization", tokenDe(admin)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fotosClube.length()").value(5));
 
-        String seisUrls = """
-                {"nome":"Fuscas %s","descricao":"x","filtro":%s,"fotosClube":["a","b","c","d","e","f"]}
-                """.formatted(sufixo, filtroFuscas()).trim();
-        mockMvc.perform(multipart(HttpMethod.PUT, BASE + "/{id}", idClube).file(dados(seisUrls))
-                        .with(csrfToken()).header("Authorization", tokenDe(admin)))
+        long arquivosAntes = arquivosNoStorage("entusiasta", admin.getId());
+        MockMultipartHttpServletRequestBuilder seis = multipart(HttpMethod.PUT, BASE + "/{id}/fotos", idClube);
+        seis.file(dados("{\"fotos\":[\"novo:0\",\"novo:1\",\"novo:2\",\"novo:3\",\"novo:4\",\"novo:5\"]}"));
+        for (int i = 0; i < 6; i++) {
+            seis.file(foto(i));
+        }
+        mockMvc.perform(seis.with(csrfToken()).header("Authorization", tokenDe(admin)))
                 .andExpect(status().isUnprocessableEntity());
+        assertThat(arquivosNoStorage("entusiasta", admin.getId())).isEqualTo(arquivosAntes);
+
+        Entusiasta membroComum = criarColecionador(repositorioEntusiasta, emailUnico("clufot"), cpfUnico());
+        mockMvc.perform(multipart(HttpMethod.PUT, BASE + "/{id}/fotos", idClube).file(dados("{\"fotos\":[]}"))
+                        .with(csrfToken()).header("Authorization", tokenDe(membroComum)))
+                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -338,8 +348,8 @@ class ClubeIntegrationTest extends TesteIntegracaoBase {
         String filtroAte1980 = """
                 {"marcas":["%s"],"modelos":["Fusca"],"carrocerias":["SEDA"],"anoMin":1960,"anoMax":1980}
                 """.formatted(marca).trim();
-        mockMvc.perform(multipart(HttpMethod.PUT, BASE + "/{id}", idClube)
-                        .file(dados(corpoClube("Fuscas " + sufixo, filtroAte1980)))
+        mockMvc.perform(put(BASE + "/{id}", idClube)
+                        .contentType(MediaType.APPLICATION_JSON).content(corpoClube("Fuscas " + sufixo, filtroAte1980))
                         .with(csrfToken()).header("Authorization", tokenDe(admin)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.carrosDesvinculados").value(1))
@@ -414,8 +424,8 @@ class ClubeIntegrationTest extends TesteIntegracaoBase {
         Carro fusca = criarCarroDe(colecionador, "Fusca", TipoCarroceria.SEDA, 1972);
         entrar(colecionador, idClube, "{\"idsCarros\":[\"%s\"]}".formatted(fusca.getId()), 201);
 
-        mockMvc.perform(multipart(HttpMethod.PUT, BASE + "/{id}", idClube)
-                        .file(dados(corpoClube("Tomado " + sufixo, filtroFuscas())))
+        mockMvc.perform(put(BASE + "/{id}", idClube)
+                        .contentType(MediaType.APPLICATION_JSON).content(corpoClube("Tomado " + sufixo, filtroFuscas()))
                         .with(csrfToken()).header("Authorization", tokenDe(colecionador)))
                 .andExpect(status().isForbidden());
 
@@ -524,31 +534,31 @@ class ClubeIntegrationTest extends TesteIntegracaoBase {
                 .andExpect(jsonPath("$.filtroCarro.som").value(true));
 
         // PATCH: troca o filtro.
-        mockMvc.perform(multipart(HttpMethod.PATCH, BASE_EVENTOS + "/{id}", idEvento)
-                        .file(dados("{\"filtroCarro\":{\"cambios\":[\"MANUAL\"]}}"))
+        mockMvc.perform(patch(BASE_EVENTOS + "/{id}", idEvento)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"filtroCarro\":{\"cambios\":[\"MANUAL\"]}}")
                         .with(csrfToken()).header("Authorization", tokenDe(organizador)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.filtroCarro.cambios[0]").value("MANUAL"))
                 .andExpect(jsonPath("$.filtroCarro.marcas.length()").value(0));
 
         // PATCH sem filtroCarro mantem o atual.
-        mockMvc.perform(multipart(HttpMethod.PATCH, BASE_EVENTOS + "/{id}", idEvento)
-                        .file(dados("{\"preco\":15.00}"))
+        mockMvc.perform(patch(BASE_EVENTOS + "/{id}", idEvento)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"preco\":15.00}")
                         .with(csrfToken()).header("Authorization", tokenDe(organizador)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.filtroCarro.cambios[0]").value("MANUAL"));
 
         // PUT com filtro novo.
-        mockMvc.perform(multipart(HttpMethod.PUT, BASE_EVENTOS + "/{id}", idEvento)
-                        .file(dados(corpoEvento("{\"aroMin\":14,\"aroMax\":17}")))
+        mockMvc.perform(put(BASE_EVENTOS + "/{id}", idEvento)
+                        .contentType(MediaType.APPLICATION_JSON).content(corpoEvento("{\"aroMin\":14,\"aroMax\":17}"))
                         .with(csrfToken()).header("Authorization", tokenDe(organizador)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.filtroCarro.aroMin").value(14))
                 .andExpect(jsonPath("$.filtroCarro.cambios.length()").value(0));
 
         // PATCH com filtro vazio -> evento aberto a todos.
-        mockMvc.perform(multipart(HttpMethod.PATCH, BASE_EVENTOS + "/{id}", idEvento)
-                        .file(dados("{\"filtroCarro\":{}}"))
+        mockMvc.perform(patch(BASE_EVENTOS + "/{id}", idEvento)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"filtroCarro\":{}}")
                         .with(csrfToken()).header("Authorization", tokenDe(organizador)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.filtroCarro").doesNotExist());

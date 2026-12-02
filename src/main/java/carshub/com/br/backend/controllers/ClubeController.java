@@ -9,6 +9,7 @@ import carshub.com.br.backend.models.dtos.clubes.ClubeRespostaDTO;
 import carshub.com.br.backend.models.dtos.clubes.EntradaClubeDTO;
 import carshub.com.br.backend.models.dtos.clubes.MembroClubeRespostaDTO;
 import carshub.com.br.backend.models.dtos.eventos.CatalogoEventoResponseDTO;
+import carshub.com.br.backend.models.dtos.fotos.ListaFotosDTO;
 import carshub.com.br.backend.services.clubes.ClubeService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -71,13 +72,25 @@ public class ClubeController {
     }
 
     /** So o admin. Com arquivos, as fotos sao substituidas; sem, vale "fotosClube" do JSON. */
-    @PutMapping(value = "/{idClube}", consumes = {"multipart/form-data"})
+    @PutMapping(value = "/{idClube}", consumes = {"application/json"})
     public ResponseEntity<ClubeRespostaDTO> editarClube(
             @PathVariable UUID idClube,
             @UsuarioAutenticado UUID idEntusiasta,
-            @RequestPart("dados") @Valid ClubeRegistroDTO dados,
+            @RequestBody @Valid ClubeRegistroDTO dados) {
+        return ResponseEntity.ok(servicoClube.editarClube(idClube, dados, idEntusiasta));
+    }
+
+    /**
+     * FOTOS (so o admin, independente dos dados): "dados" = lista FINAL na ordem
+     * (URLs atuais e "novo:N"; posicao 0 = capa) e "arquivos" = fotos novas.
+     */
+    @PutMapping(value = "/{idClube}/fotos", consumes = {"multipart/form-data"})
+    public ResponseEntity<ClubeRespostaDTO> atualizarFotos(
+            @PathVariable UUID idClube,
+            @UsuarioAutenticado UUID idEntusiasta,
+            @RequestPart("dados") @Valid ListaFotosDTO dados,
             @RequestPart(value = "arquivos", required = false) List<MultipartFile> arquivos) {
-        return ResponseEntity.ok(servicoClube.editarClube(idClube, dados, arquivos, idEntusiasta));
+        return ResponseEntity.ok(servicoClube.atualizarFotos(idClube, dados, arquivos, idEntusiasta));
     }
 
     @DeleteMapping("/{idClube}")

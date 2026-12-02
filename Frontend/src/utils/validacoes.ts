@@ -41,6 +41,19 @@ export function paraIsoLocalDateTime(valor: string): string {
   return valor
 }
 
+/**
+ * Momento atual no formato do input datetime-local ("2026-11-09T10:00"), no fuso
+ * do navegador. Serve de "min" do campo e para comparar data E hora com agora.
+ */
+export function agoraParaInputDatetimeLocal(): string {
+  const agora = new Date()
+  const doisDigitos = (n: number) => String(n).padStart(2, '0')
+  return (
+    `${agora.getFullYear()}-${doisDigitos(agora.getMonth() + 1)}-${doisDigitos(agora.getDate())}` +
+    `T${doisDigitos(agora.getHours())}:${doisDigitos(agora.getMinutes())}`
+  )
+}
+
 /** "2026-11-09T10:00:00" → "2026-11-09T10:00" (para o input datetime-local). */
 export function paraInputDatetimeLocal(iso: string | null | undefined): string {
   if (!iso) return ''

@@ -3,8 +3,11 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { Alerta } from '../../components/Alerta'
 import { Botao } from '../../components/Botao'
 import { CampoArea, CampoTexto } from '../../components/FormField'
+import { CarrosselFotos } from '../../components/CarrosselFotos'
+import { EditorFotos, itensDeUrls, montarEnvioFotos, type ItemFoto } from '../../components/EditorFotos'
 import { LoadingPagina } from '../../components/Loading'
-import { UploadImagens } from '../../components/UploadImagens'
+import { Modal } from '../../components/Modal'
+import { ProgressoEnvio, percentualDoEnvio } from '../../components/ProgressoEnvio'
 import { FiltroCarroForm } from '../../components/FiltroCarroForm'
 import {
   estadoParaFiltro,
@@ -13,18 +16,18 @@ import {
   filtroParaEstado,
   type EstadoFiltro,
 } from '../../components/filtroCarro'
-import {
-  atualizarEventoParcial,
-  buscarMeuEvento,
-  criarEvento,
-  substituirEvento,
-} from '../../api/eventos'
+import { atualizarEventoParcial, buscarMeuEvento, criarEvento, salvarFotosEvento } from '../../api/eventos'
 import { useForm } from '../../hooks/useForm'
 import { useToast } from '../../context/ToastContext'
 import type { EventoPatchDTO, EventoRegistroDTO, EventoRespostaDTO, FiltroCarroDTO } from '../../types/api'
 import { extrairErro, mensagemDoErro } from '../../utils/erros'
-import { MAX_FOTOS } from '../../utils/fotos'
-import { apenasDigitos, paraInputDatetimeLocal, paraIsoLocalDateTime } from '../../utils/validacoes'
+import { formatarDataHora } from '../../utils/formatadores'
+import {
+  agoraParaInputDatetimeLocal,
+  apenasDigitos,
+  paraInputDatetimeLocal,
+  paraIsoLocalDateTime,
+} from '../../utils/validacoes'
 
 interface FormEvento {
   nome: string
@@ -91,18 +94,16 @@ function formParaRegistro(v: FormEvento, filtroCarro: FiltroCarroDTO): EventoReg
     cep: v.cep.trim(),
     dataHoraInicio: paraIsoLocalDateTime(v.dataHoraInicio),
     dataHoraFim: paraIsoLocalDateTime(v.dataHoraFim),
-    urlFotoEvento: null,
     // Critérios desmarcados vão vazios: sem nenhum critério, o evento fica aberto a todos.
     filtroCarro,
   }
 }
 
 /**
- * F29 — criar evento (POST multipart dados+arquivos, até MAX_FOTOS; geocodificação bloqueante
- * antes do upload; datas @Future; fim > início → 422). Sucesso 201 já inclui as fotos.
- * F31 — editar: PUT (multipart; regeocodifica SÓ se o endereço mudou) / PATCH (Bean
- * Validation completo, campos vazios = não alterar). Mudar dataHoraInicio de evento já
- * começado → 422.
+ * F29 — criar evento (dados + fotos no mesmo envio; a 1ª foto é a capa). O endereço é
+ * localizado no mapa antes de gravar; datas no futuro; fim depois do início.
+ * F31 — editar: "Salvar alterações" envia só os dados alterados (o endereço só é
+ * relocalizado se mudou); as fotos são editadas à parte pelo botão "Editar fotos".
  */
 export function EventoForm() {
   const { idEvento } = useParams()
@@ -113,8 +114,14 @@ export function EventoForm() {
   const [original, setOriginal] = useState<EventoRespostaDTO | null>(null)
   const [carregando, setCarregando] = useState(true)
   const [mensagem, setMensagem] = useState<string | null>(null)
-  const [enviando, setEnviando] = useState<'POST' | 'PUT' | 'PATCH' | null>(null)
-  const [arquivos, setArquivos] = useState<File[]>([])
+  const [enviando, setEnviando] = useState(false)
+  // Fotos: na criação ficam no formulário; na edição, no modal "Editar fotos".
+  const [itensFotos, setItensFotos] = useState<ItemFoto[]>([])
+  const [preparandoFotos, setPreparandoFotos] = useState(false)
+  const [progresso, setProgresso] = useState<number | null>(null)
+  const [editandoFotos, setEditandoFotos] = useState(false)
+  const [salvandoFotos, setSalvandoFotos] = useState(false)
+  const [erroFotos, setErroFotos] = useState<string | null>(null)
   const [filtro, setFiltro] = useState<EstadoFiltro>(estadoVazio())
 
   const ehEdicao = !!idEvento
@@ -154,6 +161,26 @@ export function EventoForm() {
     }
   }
 
+  /**
+   * Compara data E hora com o momento atual (não só o dia). Mostra o horário que o
+   * campo entendeu — ex.: um "12:00" lido como meia-noite fica evidente.
+   * Mostra o erro nos campos e devolve false quando alguma data/hora já passou.
+   */
+  function exigirFuturo(datas: { dataHoraInicio?: string | null; dataHoraFim?: string | null }): boolean {
+    const agora = agoraParaInputDatetimeLocal()
+    const erros: Record<string, string> = {}
+    ;(['dataHoraInicio', 'dataHoraFim'] as const).forEach((campo) => {
+      const valor = datas[campo]
+      if (!valor || valor.slice(0, 16) > agora) return
+      const rotulo = campo === 'dataHoraInicio' ? 'O início' : 'O término'
+      erros[campo] =
+        `${rotulo} precisa ser depois de agora (${formatarDataHora(agora)}). Você informou ${formatarDataHora(valor)}.`
+    })
+    if (Object.keys(erros).length === 0) return true
+    setErrosCampos(erros)
+    return false
+  }
+
   /** Espelho de UX da faixa invertida (a regra final é o 422 do backend). */
   function filtroValido(dto: FiltroCarroDTO): boolean {
     const invertidas = faixasInvertidas(dto)
@@ -172,6 +199,7 @@ export function EventoForm() {
     // Espelho de UX (a regra final é o backend: 422 fim ≤ início; @Future na criação).
     const inicio = paraIsoLocalDateTime(valores.dataHoraInicio)
     const fim = paraIsoLocalDateTime(valores.dataHoraFim)
+    if (!exigirFuturo({ dataHoraInicio: inicio, dataHoraFim: fim })) return
     if (inicio && fim && fim <= inicio) {
       setMensagem('A data/hora de término do evento não pode ser igual ou anterior à data de início.')
       return
@@ -180,20 +208,26 @@ export function EventoForm() {
     const dtoFiltro = estadoParaFiltro(filtro)
     if (!filtroValido(dtoFiltro)) return
 
-    setEnviando('POST')
+    if (preparandoFotos) return
+    setEnviando(true)
+    const { arquivos } = montarEnvioFotos(itensFotos)
     try {
-      const resposta = await criarEvento(formParaRegistro(valores, dtoFiltro), arquivos)
+      const resposta = await criarEvento(formParaRegistro(valores, dtoFiltro), arquivos, (e) =>
+        arquivos.length > 0 ? setProgresso(percentualDoEnvio(e)) : undefined,
+      )
       toast('sucesso', 'Evento criado com sucesso!')
       navigate(`/meus-eventos/${resposta.data.idEvento}`)
     } catch (erro) {
       tratarErro(erro)
     } finally {
-      setEnviando(null)
+      setEnviando(false)
+      setProgresso(null)
     }
   }
 
-  /** PATCH: envia apenas os campos alterados (vazios/nulos = não alterar). */
-  async function aoSalvarParcial() {
+  /** Edição: envia apenas os dados alterados. As fotos são salvas à parte ("Editar fotos"). */
+  async function aoSalvarAlteracoes(evento: FormEvent) {
+    evento.preventDefault()
     if (!idEvento || !original) return
     setMensagem(null)
     setErrosCampos({})
@@ -221,40 +255,63 @@ export function EventoForm() {
     comparar('cep', original.cep, atual.cep)
     comparar('dataHoraInicio', original.dataHoraInicio, atual.dataHoraInicio)
     comparar('dataHoraFim', original.dataHoraFim, atual.dataHoraFim)
+    // Datas alteradas: data E hora precisam ser depois de agora (as não alteradas ficam como estão).
+    if (!exigirFuturo({ dataHoraInicio: patch.dataHoraInicio, dataHoraFim: patch.dataHoraFim })) return
+    if (atual.dataHoraInicio && atual.dataHoraFim && atual.dataHoraFim <= atual.dataHoraInicio) {
+      setMensagem('A data/hora de término do evento não pode ser igual ou anterior à data de início.')
+      return
+    }
     // Filtro: compara as formas normalizadas; se mudou, vai inteiro (vazio = aberto a todos).
     comparar('filtroCarro', estadoParaFiltro(filtroParaEstado(original.filtroCarro)), atual.filtroCarro)
 
-    setEnviando('PATCH')
+    if (Object.keys(patch).length === 0) {
+      toast('info', 'Nenhuma alteração para salvar.')
+      return
+    }
+
+    setEnviando(true)
     try {
-      await atualizarEventoParcial(idEvento, patch, arquivos)
-      toast('sucesso', 'Evento atualizado (PATCH).')
+      await atualizarEventoParcial(idEvento, patch)
+      toast('sucesso', 'Evento atualizado.')
       navigate(`/meus-eventos/${idEvento}`)
     } catch (erro) {
       tratarErro(erro)
     } finally {
-      setEnviando(null)
+      setEnviando(false)
     }
   }
 
-  /** PUT: substituição completa; fotos novas (arquivos, até MAX_FOTOS) substituem todas. */
-  async function aoSalvarCompleto() {
-    if (!idEvento || !original) return
-    setMensagem(null)
-    setErrosCampos({})
+  function abrirEditorFotos() {
+    setItensFotos(itensDeUrls(original?.urlFotoEvento))
+    setErroFotos(null)
+    setEditandoFotos(true)
+  }
 
-    const dtoFiltro = estadoParaFiltro(filtro)
-    if (!filtroValido(dtoFiltro)) return
+  function fecharEditorFotos() {
+    if (salvandoFotos) return
+    setEditandoFotos(false)
+    setItensFotos([])
+  }
 
-    setEnviando('PUT')
+  /** Edição: salva a lista final de fotos (ordem, capa, trocas e remoções) sem mexer nos dados. */
+  async function aoSalvarFotos() {
+    if (!idEvento || preparandoFotos) return
+    setErroFotos(null)
+    setSalvandoFotos(true)
+    const { fotos, arquivos } = montarEnvioFotos(itensFotos)
     try {
-      const registro = formParaRegistro(valores, dtoFiltro)
-      await substituirEvento(idEvento, { ...registro, urlFotoEvento: original.urlFotoEvento }, arquivos)
-      toast('sucesso', 'Evento substituído (PUT).')
-      navigate(`/meus-eventos/${idEvento}`)
+      const resposta = await salvarFotosEvento(idEvento, fotos, arquivos, (e) =>
+        arquivos.length > 0 ? setProgresso(percentualDoEnvio(e)) : undefined,
+      )
+      setOriginal(resposta.data)
+      setEditandoFotos(false)
+      setItensFotos([])
+      toast('sucesso', 'Fotos atualizadas.')
     } catch (erro) {
-      tratarErro(erro)
+      setErroFotos(mensagemDoErro(erro))
     } finally {
-      setEnviando(null)
+      setSalvandoFotos(false)
+      setProgresso(null)
     }
   }
 
@@ -273,12 +330,12 @@ export function EventoForm() {
 
       {mensagem && <Alerta tipo="erro">{mensagem}</Alerta>}
 
-      <form className="form-secao" onSubmit={ehEdicao ? (e) => e.preventDefault() : aoCriar}>
+      <form className="form-secao" onSubmit={ehEdicao ? aoSalvarAlteracoes : aoCriar}>
         <h2>Dados do evento</h2>
         <div className="form-grid">
           <CampoTexto
             id="nome"
-            rotulo="Nome (máx 50)"
+            rotulo="Nome (até 50 caracteres)"
             obrigatorio
             maxLength={50}
             value={valores.nome}
@@ -287,7 +344,7 @@ export function EventoForm() {
           />
           <CampoTexto
             id="preco"
-            rotulo="Preço (R$, ≥ 0,00)"
+            rotulo="Preço (R$, pode ser 0,00)"
             obrigatorio
             type="number"
             step="0.01"
@@ -298,7 +355,7 @@ export function EventoForm() {
           />
           <CampoTexto
             id="limiteParticipantes"
-            rotulo="Limite de participantes (≥ 1)"
+            rotulo="Limite de participantes (mínimo 1)"
             obrigatorio
             type="number"
             min="1"
@@ -309,7 +366,7 @@ export function EventoForm() {
           <div className="campo-largo">
             <CampoArea
               id="descricao"
-              rotulo="Descrição (máx 1000)"
+              rotulo="Descrição (até 1000 caracteres)"
               obrigatorio
               maxLength={1000}
               rows={4}
@@ -320,16 +377,16 @@ export function EventoForm() {
           </div>
         </div>
 
-        <h2>Endereço (usado na geocodificação do pino do mapa)</h2>
+        <h2>Endereço (usado para mostrar o evento no mapa)</h2>
         <div className="help-bloco">
-          A geocodificação é <strong>bloqueante</strong>: ao salvar, o backend consulta o mapa com o endereço completo
-          (rua, numero - bairro, cidade - UF, CEP). Pode levar alguns segundos.
+          Ao salvar, o endereço completo (rua, número, bairro, cidade, UF e CEP) é localizado no mapa. Isso pode
+          levar alguns segundos.
         </div>
         <div className="form-grid">
           <div className="campo-largo">
             <CampoTexto
               id="rua"
-              rotulo="Rua (máx 100)"
+              rotulo="Rua (até 100 caracteres)"
               obrigatorio
               maxLength={100}
               value={valores.rua}
@@ -339,7 +396,7 @@ export function EventoForm() {
           </div>
           <CampoTexto
             id="numero"
-            rotulo="Número (máx 5)"
+            rotulo="Número (até 5 caracteres)"
             obrigatorio
             maxLength={5}
             value={valores.numero}
@@ -348,7 +405,7 @@ export function EventoForm() {
           />
           <CampoTexto
             id="complemento"
-            rotulo="Complemento (opcional, máx 50)"
+            rotulo="Complemento (opcional, até 50 caracteres)"
             maxLength={50}
             value={valores.complemento}
             erro={errosCampos.complemento}
@@ -356,7 +413,7 @@ export function EventoForm() {
           />
           <CampoTexto
             id="bairro"
-            rotulo="Bairro (máx 50)"
+            rotulo="Bairro (até 50 caracteres)"
             obrigatorio
             maxLength={50}
             value={valores.bairro}
@@ -365,7 +422,7 @@ export function EventoForm() {
           />
           <CampoTexto
             id="cidade"
-            rotulo="Cidade (máx 50)"
+            rotulo="Cidade (até 50 caracteres)"
             obrigatorio
             maxLength={50}
             value={valores.cidade}
@@ -399,16 +456,22 @@ export function EventoForm() {
             rotulo="Data/hora de início"
             obrigatorio
             type="datetime-local"
+            min={ehEdicao ? undefined : agoraParaInputDatetimeLocal()}
             value={valores.dataHoraInicio}
             erro={errosCampos.dataHoraInicio}
             onChange={(e) => setValor('dataHoraInicio', e.target.value)}
-            ajuda={ehEdicao ? 'Mudar o início de um evento já começado → 422 do backend.' : 'Deve estar no futuro (@Future).'}
+            ajuda={
+              ehEdicao
+                ? 'O início de um evento que já começou não pode ser alterado.'
+                : 'Data e hora depois de agora (pode ser hoje, num horário futuro).'
+            }
           />
           <CampoTexto
             id="dataHoraFim"
             rotulo="Data/hora de fim"
             obrigatorio
             type="datetime-local"
+            min={valores.dataHoraInicio || undefined}
             value={valores.dataHoraFim}
             erro={errosCampos.dataHoraFim}
             onChange={(e) => setValor('dataHoraFim', e.target.value)}
@@ -424,43 +487,71 @@ export function EventoForm() {
         </div>
         <FiltroCarroForm valor={filtro} aoMudar={setFiltro} idBase="evento" />
 
-        <h2>Fotos (até {MAX_FOTOS} — jpg/jpeg/png)</h2>
-        <UploadImagens
-          maximo={MAX_FOTOS}
-          arquivos={arquivos}
-          aoMudar={setArquivos}
-          urlsAtuais={ehEdicao && arquivos.length === 0 ? original?.urlFotoEvento ?? [] : []}
-        />
-        {ehEdicao && arquivos.length > 0 && (
-          <p className="abreviado">As fotos selecionadas substituirão todas as atuais.</p>
+        <h2>Fotos</h2>
+        {ehEdicao && original ? (
+          <div className="form-fotos-edicao">
+            <p className="abreviado">
+              As fotos são salvas separadamente dos dados do evento. A primeira foto é a capa.
+            </p>
+            <div className="form-fotos-carrossel">
+              <CarrosselFotos fotos={original.urlFotoEvento} alt={original.nome} />
+            </div>
+            <div className="form-acoes">
+              <Botao variante="secundario" onClick={abrirEditorFotos}>
+                Editar fotos
+              </Botao>
+            </div>
+          </div>
+        ) : (
+          <>
+            <p className="abreviado">A primeira foto é a capa do evento. Você pode mudar a ordem antes de criar.</p>
+            <EditorFotos
+              itens={itensFotos}
+              aoMudar={setItensFotos}
+              aoPreparar={setPreparandoFotos}
+              descricao={valores.nome.trim() || 'Evento'}
+            />
+            <ProgressoEnvio percentual={progresso} />
+          </>
         )}
 
         <div className="form-acoes">
           {!ehEdicao && (
-            <Botao type="submit" carregando={enviando === 'POST'}>
+            <Botao type="submit" carregando={enviando || preparandoFotos}>
               Criar evento
             </Botao>
           )}
           {ehEdicao && (
-            <>
-              <Botao type="submit" carregando={enviando === 'PATCH'} onClick={() => void aoSalvarParcial()}>
-                Salvar alterações (PATCH)
-              </Botao>
-              <Botao
-                variante="secundario"
-                carregando={enviando === 'PUT'}
-                onClick={() => void aoSalvarCompleto()}
-                title="Substituição completa: envia todos os campos; o endereço é regeocodificado só se mudou"
-              >
-                Substituir tudo (PUT)
-              </Botao>
-            </>
+            <Botao type="submit" carregando={enviando}>
+              Salvar alterações
+            </Botao>
           )}
           <Botao variante="texto" onClick={() => navigate(ehEdicao ? `/meus-eventos/${idEvento}` : '/meus-eventos')}>
             Cancelar
           </Botao>
         </div>
       </form>
+
+      {ehEdicao && original && (
+        <Modal
+          aberto={editandoFotos}
+          titulo="Editar fotos"
+          largo
+          confirmarRotulo="Salvar fotos"
+          confirmarCarregando={salvandoFotos || preparandoFotos}
+          aoConfirmar={() => void aoSalvarFotos()}
+          aoFechar={fecharEditorFotos}
+        >
+          {erroFotos && <Alerta tipo="erro">{erroFotos}</Alerta>}
+          <EditorFotos
+            itens={itensFotos}
+            aoMudar={setItensFotos}
+            aoPreparar={setPreparandoFotos}
+            descricao={original.nome}
+          />
+          <ProgressoEnvio percentual={progresso} />
+        </Modal>
+      )}
     </div>
   )
 }

@@ -8,6 +8,7 @@ import carshub.com.br.backend.models.dtos.eventos.EventoPatchDTO;
 import carshub.com.br.backend.models.dtos.eventos.EventoPutDTO;
 import carshub.com.br.backend.models.dtos.eventos.EventoRegistroDTO;
 import carshub.com.br.backend.models.dtos.eventos.EventoRespostaDTO;
+import carshub.com.br.backend.models.dtos.fotos.ListaFotosDTO;
 import carshub.com.br.backend.models.dtos.geocodificacao.LocalizacaoGeocodificadaDTO;
 import carshub.com.br.backend.models.dtos.clubes.FiltroCarroDTO;
 import carshub.com.br.backend.models.entities.Evento;
@@ -19,6 +20,7 @@ import carshub.com.br.backend.repositories.OrganizadorEventoRepository;
 import carshub.com.br.backend.services.clubes.CarregadorFiltroCarro;
 import carshub.com.br.backend.services.clubes.FiltroCarroMapper;
 import carshub.com.br.backend.services.file.FileStorageService;
+import carshub.com.br.backend.services.file.MontadorListaFotos;
 import carshub.com.br.backend.services.file.ValidadorFotos;
 import carshub.com.br.backend.services.geocodificacao.GeocodificacaoService;
 import lombok.RequiredArgsConstructor;
@@ -58,6 +60,7 @@ public class EventoService {
     private final GeocodificacaoService servicoGeocodificacao;
     private final CarregadorFiltroCarro carregadorFiltroCarro;
     private final ValidadorFotos validadorFotos;
+    private final MontadorListaFotos montadorListaFotos;
 
     @Transactional
     public EventoRespostaDTO criarEvento(EventoRegistroDTO dados, List<MultipartFile> arquivos, UUID idOrganizador) {
@@ -126,7 +129,7 @@ public class EventoService {
     }
 
     @Transactional
-    public EventoRespostaDTO substituirEvento(UUID idEvento, EventoPutDTO dados, List<MultipartFile> arquivos, UUID idOrganizador) {
+    public EventoRespostaDTO substituirEvento(UUID idEvento, EventoPutDTO dados, UUID idOrganizador) {
         validarConflitoDeDatas(dados.dataHoraInicio(), dados.dataHoraFim());
 
         Evento evento = verificarPropriedadeDoEvento(idEvento, idOrganizador);
@@ -151,16 +154,13 @@ public class EventoService {
             preencherCoordenadasDoEvento(evento);
         }
 
-        // AVISO 7.9: PUT multipart — quando ha arquivos, as fotos sao substituidas.
-        substituirFotosSeHouverArquivos(evento, arquivos, dados.urlFotoEvento(), idOrganizador);
-
         Evento eventoAtualizado = repositorioEvento.save(evento);
 
         return mapearEntidadeParaResponse(eventoAtualizado);
     }
 
     @Transactional
-    public EventoRespostaDTO atualizarEventoCondicional(UUID idEvento, EventoPatchDTO dados, List<MultipartFile> arquivos, UUID idOrganizador) {
+    public EventoRespostaDTO atualizarEventoCondicional(UUID idEvento, EventoPatchDTO dados, UUID idOrganizador) {
         Evento evento = verificarPropriedadeDoEvento(idEvento, idOrganizador);
 
         LocalDateTime novaDataInicio = dados.dataHoraInicio() != null ? dados.dataHoraInicio() : evento.getDataHoraInicio();
@@ -217,16 +217,34 @@ public class EventoService {
         // CLUBES: filtroCarro presente substitui o atual (vazio = aberto a todos); ausente mantem.
         if (dados.filtroCarro() != null) aplicarFiltroCarro(evento, dados.filtroCarro());
 
-        // AVISO 7.9: PATCH multipart — com arquivos, as fotos sao substituidas;
-        // sem arquivos, a lista de URLs do JSON continua valendo (compatibilidade).
-        substituirFotosSeHouverArquivos(evento, arquivos, dados.urlFotoEvento(), idOrganizador);
-
         if (enderecoAlterado) {
             preencherCoordenadasDoEvento(evento);
         }
 
         Evento eventoAtualizado = repositorioEvento.save(evento);
         return mapearEntidadeParaResponse(eventoAtualizado);
+    }
+
+    /**
+     * FOTOS: edicao independente dos dados (PUT .../{idEvento}/fotos). Recebe a
+     * lista FINAL na ordem (posicao 0 = capa): URLs atuais e "novo:N". As fotos
+     * que sairam sao apagadas do storage apos o commit (MontadorListaFotos).
+     */
+    @Transactional
+    public EventoRespostaDTO atualizarFotos(UUID idEvento, ListaFotosDTO dados, List<MultipartFile> arquivos,
+                                            UUID idOrganizador) {
+        Evento evento = verificarPropriedadeDoEvento(idEvento, idOrganizador);
+
+        List<String> fotos = montadorListaFotos.montar(evento.getUrlFotoEvento(), dados.fotos(), arquivos,
+                "evento", "organizador", idOrganizador);
+        if (evento.getUrlFotoEvento() == null) {
+            evento.setUrlFotoEvento(new ArrayList<>(fotos));
+        } else {
+            evento.getUrlFotoEvento().clear();
+            evento.getUrlFotoEvento().addAll(fotos);
+        }
+
+        return mapearEntidadeParaResponse(repositorioEvento.save(evento));
     }
 
     @Transactional
@@ -351,9 +369,6 @@ public class EventoService {
         evento.setCep(dados.cep());
         evento.setDataHoraInicio(dados.dataHoraInicio());
         evento.setDataHoraFim(dados.dataHoraFim());
-        if (dados.urlFotoEvento() != null) {
-            evento.setUrlFotoEvento(dados.urlFotoEvento());
-        }
         // CLUBES: PUT substitui o filtro inteiro; null/vazio = evento aberto a todos.
         aplicarFiltroCarro(evento, dados.filtroCarro());
     }
@@ -372,32 +387,6 @@ public class EventoService {
             evento.setFiltroCarro(new FiltroCarro());
         }
         FiltroCarroMapper.preencher(evento.getFiltroCarro(), dto);
-    }
-
-    /**
-     * AVISO 7.9: PUT/PATCH multipart substituem as fotos quando ha arquivos
-     * (maximo em app.fotos.maximo). Sem arquivos, vale a lista de URLs vinda no JSON (ou as
-     * fotos atuais, no PATCH).
-     */
-    private void substituirFotosSeHouverArquivos(Evento evento, List<MultipartFile> arquivos, List<String> urlsDoJson, UUID idOrganizador) {
-        if (arquivos != null && !arquivos.isEmpty()) {
-            validadorFotos.validarQuantidade((int) ValidadorFotos.contarArquivos(arquivos));
-
-            List<String> urlsFotos = new ArrayList<>();
-            for (MultipartFile arquivo : arquivos) {
-                if (arquivo != null && !arquivo.isEmpty()) {
-                    urlsFotos.add(servicoArmazenamentoArquivo.salvarArquivo(arquivo, "organizador", idOrganizador));
-                }
-            }
-            servicoArmazenamentoArquivo.excluirSeTransacaoFalhar(urlsFotos);
-            evento.setUrlFotoEvento(urlsFotos);
-            return;
-        }
-
-        if (urlsDoJson != null) {
-            validadorFotos.validarQuantidade(urlsDoJson.size());
-            evento.setUrlFotoEvento(urlsDoJson);
-        }
     }
 
     private EventoRespostaDTO mapearEntidadeParaResponse(Evento evento) {

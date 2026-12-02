@@ -1,9 +1,9 @@
 // Endpoints de eventos: catálogo público (/eventos) e CRUD do organizador (/organizadores/eventos).
+import type { AxiosProgressEvent } from 'axios'
 import { api, multipartComDados } from './client'
 import type {
   CatalogoEventoResponseDTO,
   EventoPatchDTO,
-  EventoPutDTO,
   EventoRegistroDTO,
   EventoRespostaDTO,
   PaginaRespostaDTO,
@@ -24,11 +24,13 @@ export function detalharEventoPublico(idEvento: string) {
 }
 
 // ---------- CRUD do organizador ----------
-/** POST /organizadores/eventos — multipart "dados" + "arquivos" (até MAX_FOTOS). 201 → EventoRespostaDTO. */
-export function criarEvento(dados: EventoRegistroDTO, arquivos: File[] = []) {
+type AoProgredir = (evento: AxiosProgressEvent) => void
+
+/** POST /organizadores/eventos — multipart "dados" + "arquivos" (até MAX_FOTOS, na ordem; a 1ª é a capa). */
+export function criarEvento(dados: EventoRegistroDTO, arquivos: File[] = [], aoProgredir?: AoProgredir) {
   const form = multipartComDados(dados)
   arquivos.forEach((arquivo) => form.append('arquivos', arquivo))
-  return api.post<EventoRespostaDTO>('/organizadores/eventos', form)
+  return api.post<EventoRespostaDTO>('/organizadores/eventos', form, { onUploadProgress: aoProgredir })
 }
 
 /** GET /organizadores/eventos?pagina&tamanho — meus eventos, dataHoraInicio desc. */
@@ -43,18 +45,21 @@ export function buscarMeuEvento(idEvento: string) {
   return api.get<EventoRespostaDTO>(`/organizadores/eventos/${idEvento}`)
 }
 
-/** PUT /organizadores/eventos/{id} — multipart "dados" (EventoPutDTO) + "arquivos" opcional (até MAX_FOTOS). */
-export function substituirEvento(idEvento: string, dados: EventoPutDTO, arquivos: File[] = []) {
-  const form = multipartComDados(dados)
-  arquivos.forEach((arquivo) => form.append('arquivos', arquivo))
-  return api.put<EventoRespostaDTO>(`/organizadores/eventos/${idEvento}`, form)
+/** PATCH /organizadores/eventos/{id} — JSON só com os dados alterados. Não mexe nas fotos. */
+export function atualizarEventoParcial(idEvento: string, dados: EventoPatchDTO) {
+  return api.patch<EventoRespostaDTO>(`/organizadores/eventos/${idEvento}`, dados)
 }
 
-/** PATCH /organizadores/eventos/{id} — multipart "dados" (EventoPatchDTO, campos opcionais) + "arquivos" opcional. */
-export function atualizarEventoParcial(idEvento: string, dados: EventoPatchDTO, arquivos: File[] = []) {
-  const form = multipartComDados(dados)
+/**
+ * PUT /organizadores/eventos/{id}/fotos — lista FINAL de fotos na ordem (a 1ª é a capa):
+ * URL atual mantida ou "novo:N" (N-ésimo arquivo). Fotos fora da lista são removidas.
+ */
+export function salvarFotosEvento(idEvento: string, fotos: string[], arquivos: File[], aoProgredir?: AoProgredir) {
+  const form = multipartComDados({ fotos })
   arquivos.forEach((arquivo) => form.append('arquivos', arquivo))
-  return api.patch<EventoRespostaDTO>(`/organizadores/eventos/${idEvento}`, form)
+  return api.put<EventoRespostaDTO>(`/organizadores/eventos/${idEvento}/fotos`, form, {
+    onUploadProgress: aoProgredir,
+  })
 }
 
 /** PATCH /organizadores/eventos/{id}/status?novoStatus=... — 5 valores, sem validação de transição. */

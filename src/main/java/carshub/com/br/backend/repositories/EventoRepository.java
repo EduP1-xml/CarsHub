@@ -75,13 +75,14 @@ public interface EventoRepository extends JpaRepository<Evento, UUID> {
      * AVISO 7.4: fotos dos eventos de UMA pagina do catalogo levantadas em UMA
      * consulta (a colecao urlFotoEvento e lazy e nao entra na projecao de
      * escalares). O par (idEvento, url) e montado em Map pelo service.
+     * FOTOS: na ordem gravada de cada evento (a 1a e a capa do card).
      */
     @Query("""
             SELECT e.id, f
               FROM Evento e
               JOIN e.urlFotoEvento f
              WHERE e.id IN :ids
-             ORDER BY e.dataHoraInicio ASC
+             ORDER BY e.dataHoraInicio ASC, e.id ASC, INDEX(f) ASC
             """)
     List<Object[]> buscarFotosDosEventos(@Param("ids") Collection<UUID> ids);
 

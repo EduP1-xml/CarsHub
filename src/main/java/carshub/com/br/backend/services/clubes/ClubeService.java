@@ -13,6 +13,7 @@ import carshub.com.br.backend.models.dtos.clubes.ClubeRespostaDTO;
 import carshub.com.br.backend.models.dtos.clubes.EntradaClubeDTO;
 import carshub.com.br.backend.models.dtos.clubes.MembroClubeRespostaDTO;
 import carshub.com.br.backend.models.dtos.eventos.CatalogoEventoResponseDTO;
+import carshub.com.br.backend.models.dtos.fotos.ListaFotosDTO;
 import carshub.com.br.backend.models.entities.Carro;
 import carshub.com.br.backend.models.entities.Clube;
 import carshub.com.br.backend.models.entities.Entusiasta;
@@ -28,6 +29,7 @@ import carshub.com.br.backend.repositories.MembroClubeRepository;
 import carshub.com.br.backend.services.CarroService;
 import carshub.com.br.backend.services.CatalogoEventoService;
 import carshub.com.br.backend.services.file.FileStorageService;
+import carshub.com.br.backend.services.file.MontadorListaFotos;
 import carshub.com.br.backend.services.file.ValidadorFotos;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -72,6 +74,7 @@ public class ClubeService {
     private final CarregadorFiltroCarro carregadorFiltro;
     private final CatalogoEventoService servicoCatalogoEvento;
     private final ValidadorFotos validadorFotos;
+    private final MontadorListaFotos montadorListaFotos;
 
     // ==================================================================
     // CRUD DO CLUBE
@@ -124,13 +127,13 @@ public class ClubeService {
     }
 
     /**
-     * PUT multipart (so o admin): nome, descricao, filtro e fotos. Depois de
-     * aplicar o novo filtro, os carros vinculados que deixaram de atender ao
-     * gosto do clube sao desvinculados na mesma transacao.
+     * PUT JSON (so o admin): nome, descricao e filtro — as fotos NAO mudam
+     * (endpoint proprio, atualizarFotos). Depois de aplicar o novo filtro, os
+     * carros vinculados que deixaram de atender ao gosto do clube sao
+     * desvinculados na mesma transacao.
      */
     @Transactional
-    public ClubeRespostaDTO editarClube(UUID idClube, ClubeRegistroDTO dados, List<MultipartFile> arquivos,
-                                        UUID idEntusiasta) {
+    public ClubeRespostaDTO editarClube(UUID idClube, ClubeRegistroDTO dados, UUID idEntusiasta) {
         Clube clube = buscarClube(idClube);
         exigirAdministrador(clube, idEntusiasta);
 
@@ -138,18 +141,40 @@ public class ClubeService {
         if (repositorioClube.existsByNomeIgnoreCaseAndIdNot(nome, idClube)) {
             throw new SolicitacaoDuplicadaException("Já existe um clube com esse nome.");
         }
-        validarQuantidadeDeFotos(arquivos);
         exigirAlgumCriterio(dados);
 
         clube.setNome(nome);
         clube.setDescricao(textoOuNulo(dados.descricao()));
         FiltroCarroMapper.preencher(clube.getFiltroCarro(), dados.filtro());
-        substituirFotosSeHouverArquivos(clube, arquivos, dados.fotosClube(), idEntusiasta);
 
         Clube clubeSalvo = repositorioClube.save(clube);
         int carrosDesvinculados = desvincularCarrosIncompativeis(clubeSalvo);
 
         return montarRespostas(List.of(clubeSalvo), idEntusiasta, carrosDesvinculados).get(0);
+    }
+
+    /**
+     * FOTOS (so o admin): lista FINAL na ordem (posicao 0 = capa), com URLs
+     * atuais e "novo:N". As fotos que sairam sao apagadas do storage apos o
+     * commit (MontadorListaFotos).
+     */
+    @Transactional
+    public ClubeRespostaDTO atualizarFotos(UUID idClube, ListaFotosDTO dados, List<MultipartFile> arquivos,
+                                           UUID idEntusiasta) {
+        Clube clube = buscarClube(idClube);
+        exigirAdministrador(clube, idEntusiasta);
+
+        List<String> fotos = montadorListaFotos.montar(clube.getFotosClube(), dados.fotos(), arquivos,
+                "clube", "entusiasta", idEntusiasta);
+        if (clube.getFotosClube() == null) {
+            clube.setFotosClube(new ArrayList<>(fotos));
+        } else {
+            clube.getFotosClube().clear();
+            clube.getFotosClube().addAll(fotos);
+        }
+
+        Clube clubeSalvo = repositorioClube.save(clube);
+        return montarRespostas(List.of(clubeSalvo), idEntusiasta, 0).get(0);
     }
 
     /** So o admin. A cascata leva membros, vinculos, filtro e fotos. */
@@ -566,21 +591,5 @@ public class ClubeService {
         }
         servicoArmazenamentoArquivo.excluirSeTransacaoFalhar(urls);
         return urls;
-    }
-
-    /**
-     * Mesmo comportamento do Evento: com arquivos, as fotos sao substituidas;
-     * sem arquivos, vale a lista de URLs do JSON (quando informada).
-     */
-    private void substituirFotosSeHouverArquivos(Clube clube, List<MultipartFile> arquivos, List<String> urlsDoJson,
-                                                 UUID idEntusiasta) {
-        if (arquivos != null && !arquivos.isEmpty()) {
-            clube.setFotosClube(salvarFotos(arquivos, idEntusiasta));
-            return;
-        }
-        if (urlsDoJson != null) {
-            validadorFotos.validarQuantidade(urlsDoJson.size());
-            clube.setFotosClube(new ArrayList<>(urlsDoJson));
-        }
     }
 }

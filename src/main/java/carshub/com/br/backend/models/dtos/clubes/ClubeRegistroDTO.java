@@ -5,12 +5,10 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
-import java.util.List;
-
 /**
- * Criacao (POST) e substituicao (PUT) do clube — parte "dados" do multipart.
- * fotosClube segue o urlFotoEvento do EventoRegistroDTO: sem anotacao, o limite
- * de 5 e validado no ClubeService; no PUT sem arquivos, mantem as fotos listadas.
+ * Criacao (POST, parte "dados" do multipart) e edicao (PUT, JSON) do clube.
+ * FOTOS: sem URLs aqui — na criacao vao como arquivos (na ordem; a 1a e a capa)
+ * e na edicao pelo endpoint proprio PUT .../{idClube}/fotos.
  */
 public record ClubeRegistroDTO(
         @NotBlank(message = "O nome do clube é obrigatório")
@@ -22,7 +20,5 @@ public record ClubeRegistroDTO(
 
         @NotNull(message = "O gosto do clube (filtro de carros) é obrigatório")
         @Valid
-        FiltroCarroDTO filtro,
-
-        List<String> fotosClube
+        FiltroCarroDTO filtro
 ) {}

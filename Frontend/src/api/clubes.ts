@@ -1,4 +1,5 @@
 // Endpoints de clubes (/clubes) — authority ENTUSIASTA (colecionador incluso).
+import type { AxiosProgressEvent } from 'axios'
 import { api, multipartComDados } from './client'
 import type {
   CarroCompativelDTO,
@@ -11,11 +12,13 @@ import type {
 } from '../types/api'
 
 // ---------- Clube ----------
-/** POST /clubes — multipart "dados" + "arquivos" (0 a 5 fotos). 201 → ClubeRespostaDTO. */
-export function criarClube(dados: ClubeRegistroDTO, arquivos: File[] = []) {
+type AoProgredir = (evento: AxiosProgressEvent) => void
+
+/** POST /clubes — multipart "dados" + "arquivos" (0 a MAX_FOTOS, na ordem; a 1ª é a capa). 201 → ClubeRespostaDTO. */
+export function criarClube(dados: ClubeRegistroDTO, arquivos: File[] = [], aoProgredir?: AoProgredir) {
   const form = multipartComDados(dados)
   arquivos.forEach((arquivo) => form.append('arquivos', arquivo))
-  return api.post<ClubeRespostaDTO>('/clubes', form)
+  return api.post<ClubeRespostaDTO>('/clubes', form, { onUploadProgress: aoProgredir })
 }
 
 /** GET /clubes?busca&pagina&tamanho — todos os clubes, ordem alfabética. */
@@ -34,11 +37,19 @@ export function detalharClube(idClube: string) {
   return api.get<ClubeRespostaDTO>(`/clubes/${idClube}`)
 }
 
-/** PUT /clubes/{id} — só o admin. Com arquivos, substitui as fotos; sem, mantém "fotosClube". */
-export function editarClube(idClube: string, dados: ClubeRegistroDTO, arquivos: File[] = []) {
-  const form = multipartComDados(dados)
+/** PUT /clubes/{id} — só o admin. JSON com nome, descrição e gosto. Não mexe nas fotos. */
+export function editarClube(idClube: string, dados: ClubeRegistroDTO) {
+  return api.put<ClubeRespostaDTO>(`/clubes/${idClube}`, dados)
+}
+
+/**
+ * PUT /clubes/{id}/fotos — só o admin. Lista FINAL de fotos na ordem (a 1ª é a capa):
+ * URL atual mantida ou "novo:N" (N-ésimo arquivo). Fotos fora da lista são removidas.
+ */
+export function salvarFotosClube(idClube: string, fotos: string[], arquivos: File[], aoProgredir?: AoProgredir) {
+  const form = multipartComDados({ fotos })
   arquivos.forEach((arquivo) => form.append('arquivos', arquivo))
-  return api.put<ClubeRespostaDTO>(`/clubes/${idClube}`, form)
+  return api.put<ClubeRespostaDTO>(`/clubes/${idClube}/fotos`, form, { onUploadProgress: aoProgredir })
 }
 
 export function excluirClube(idClube: string) {

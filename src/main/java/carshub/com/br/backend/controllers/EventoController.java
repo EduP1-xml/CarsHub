@@ -9,6 +9,7 @@ import carshub.com.br.backend.models.dtos.eventos.EventoPatchDTO;
 import carshub.com.br.backend.models.dtos.eventos.EventoPutDTO;
 import carshub.com.br.backend.models.dtos.eventos.EventoRegistroDTO;
 import carshub.com.br.backend.models.dtos.eventos.EventoRespostaDTO;
+import carshub.com.br.backend.models.dtos.fotos.ListaFotosDTO;
 import carshub.com.br.backend.models.enums.eventos.StatusEvento;
 import carshub.com.br.backend.services.EventoService;
 import jakarta.validation.Valid;
@@ -29,6 +30,7 @@ public class EventoController {
 
     private final EventoService servicoEvento;
 
+    // POST multipart: "dados" + "arquivos" (opcional, na ordem; a primeira e a capa).
     @PostMapping(consumes = {"multipart/form-data"})
     public ResponseEntity<EventoRespostaDTO> criarEvento(
             @RequestPart("dados") @Valid EventoRegistroDTO dados,
@@ -56,27 +58,37 @@ public class EventoController {
         return ResponseEntity.ok(evento);
     }
 
-    // AVISO 7.9: PUT multipart como o POST — `dados` + `arquivos` opcionais.
-    @PutMapping(value = "/{idEvento}", consumes = {"multipart/form-data"})
+    // PUT (JSON): substitui todos os DADOS do evento. As fotos nao mudam.
+    @PutMapping(value = "/{idEvento}", consumes = {"application/json"})
     public ResponseEntity<EventoRespostaDTO> substituirEvento(
             @PathVariable UUID idEvento,
             @UsuarioAutenticado UUID idOrganizador,
-            @RequestPart("dados") @Valid EventoPutDTO dados,
-            @RequestPart(value = "arquivos", required = false) List<MultipartFile> arquivos) {
-        EventoRespostaDTO eventoAtualizado = servicoEvento.substituirEvento(idEvento, dados, arquivos, idOrganizador);
+            @RequestBody @Valid EventoPutDTO dados) {
+        EventoRespostaDTO eventoAtualizado = servicoEvento.substituirEvento(idEvento, dados, idOrganizador);
         return ResponseEntity.ok(eventoAtualizado);
     }
 
-    // AVISO 7.9: PATCH multipart (fotos opcionais). F31: @Valid ativa o Bean
-    // Validation adicionado ao EventoPatchDTO.
-    @PatchMapping(value = "/{idEvento}", consumes = {"multipart/form-data"})
+    // PATCH (JSON): so os DADOS enviados. F31: @Valid ativa o Bean Validation do EventoPatchDTO.
+    @PatchMapping(value = "/{idEvento}", consumes = {"application/json"})
     public ResponseEntity<EventoRespostaDTO> atualizarEventoParcial(
             @PathVariable UUID idEvento,
             @UsuarioAutenticado UUID idOrganizador,
-            @RequestPart("dados") @Valid EventoPatchDTO dados,
-            @RequestPart(value = "arquivos", required = false) List<MultipartFile> arquivos) {
-        EventoRespostaDTO eventoAtualizado = servicoEvento.atualizarEventoCondicional(idEvento, dados, arquivos, idOrganizador);
+            @RequestBody @Valid EventoPatchDTO dados) {
+        EventoRespostaDTO eventoAtualizado = servicoEvento.atualizarEventoCondicional(idEvento, dados, idOrganizador);
         return ResponseEntity.ok(eventoAtualizado);
+    }
+
+    /**
+     * FOTOS (edicao independente dos dados): "dados" = lista FINAL na ordem
+     * (URLs atuais e "novo:N"; posicao 0 = capa) e "arquivos" = fotos novas.
+     */
+    @PutMapping(value = "/{idEvento}/fotos", consumes = {"multipart/form-data"})
+    public ResponseEntity<EventoRespostaDTO> atualizarFotos(
+            @PathVariable UUID idEvento,
+            @UsuarioAutenticado UUID idOrganizador,
+            @RequestPart("dados") @Valid ListaFotosDTO dados,
+            @RequestPart(value = "arquivos", required = false) List<MultipartFile> arquivos) {
+        return ResponseEntity.ok(servicoEvento.atualizarFotos(idEvento, dados, arquivos, idOrganizador));
     }
 
     @PatchMapping("/{idEvento}/status")

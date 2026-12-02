@@ -56,7 +56,8 @@ public record EventoPutDTO(
         @NotNull(message = "A data de término é obrigatória")
         LocalDateTime dataHoraFim,
 
-        List<String> urlFotoEvento,
+        // FOTOS: sem URLs aqui — no cadastro vao como arquivos e na edicao pelo
+        // endpoint proprio PUT .../{idEvento}/fotos (nenhuma URL externa entra).
 
         // Carros aceitos no evento (opcional). Ausente/vazio = aberto a todos.
         @jakarta.validation.Valid

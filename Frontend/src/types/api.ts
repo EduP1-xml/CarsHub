@@ -303,7 +303,6 @@ export interface EventoRegistroDTO {
   cep: string
   dataHoraInicio: string // LocalDateTime ISO sem offset
   dataHoraFim: string
-  urlFotoEvento?: string[] | null
   /** Carros aceitos no evento. Ausente/vazio = aberto a todos. */
   filtroCarro?: FiltroCarroDTO | null
 }
@@ -324,7 +323,6 @@ export interface EventoPatchDTO {
   cep?: string
   dataHoraInicio?: string
   dataHoraFim?: string
-  urlFotoEvento?: string[] | null
   /** Presente = substitui o filtro (vazio = aberto a todos); ausente = mantém. */
   filtroCarro?: FiltroCarroDTO | null
 }
@@ -570,7 +568,6 @@ export interface ClubeRegistroDTO {
   descricao?: string | null
   filtro: FiltroCarroDTO
   /** PUT sem arquivos: mantém estas URLs. */
-  fotosClube?: string[] | null
 }
 
 export interface ClubeRespostaDTO {

@@ -932,6 +932,12 @@ body {
   margin: 8px 0;
 }
 
+/* Carrossel no detalhe do evento (público e do organizador) */
+.detalhe-evento-fotos {
+  max-width: 560px;
+  margin-bottom: 16px;
+}
+
 /* Modal mais largo (ex.: editor de fotos) */
 .modal-caixa-larga {
   max-width: 760px;

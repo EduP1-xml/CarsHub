@@ -1,12 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { criarClube, detalharClube, editarClube } from '../../api/clubes'
+import { criarClube, detalharClube, editarClube, salvarFotosClube } from '../../api/clubes'
 import { Alerta } from '../../components/Alerta'
 import { Botao } from '../../components/Botao'
 import { FiltroCarroForm } from '../../components/FiltroCarroForm'
 import { CampoArea, CampoTexto } from '../../components/FormField'
+import { CarrosselFotos } from '../../components/CarrosselFotos'
+import { EditorFotos, itensDeUrls, montarEnvioFotos, type ItemFoto } from '../../components/EditorFotos'
 import { LoadingPagina } from '../../components/Loading'
-import { UploadImagens } from '../../components/UploadImagens'
+import { Modal } from '../../components/Modal'
+import { ProgressoEnvio, percentualDoEnvio } from '../../components/ProgressoEnvio'
 import {
   estadoParaFiltro,
   estadoVazio,
@@ -18,12 +21,13 @@ import {
 import { useToast } from '../../context/ToastContext'
 import type { ClubeRespostaDTO } from '../../types/api'
 import { extrairErro, mensagemDoErro } from '../../utils/erros'
-import { MAX_FOTOS } from '../../utils/fotos'
 
 /**
- * Criar (POST multipart) / editar (PUT multipart, só o admin) um clube.
- * Fotos: 0 a 5. O gosto precisa de pelo menos uma característica.
- * Na edição, carros vinculados que deixarem de atender ao novo gosto são desvinculados.
+ * Criar (dados + fotos no mesmo envio; a 1ª foto é a capa) / editar (só o admin) um clube.
+ * Na edição, dados e fotos são independentes: "Salvar alterações" envia nome, descrição
+ * e gosto; o botão "Editar fotos" abre o editor, que salva as fotos à parte.
+ * O gosto precisa de pelo menos uma característica; carros vinculados que deixarem de
+ * atender ao novo gosto são desvinculados.
  */
 export function ClubeForm() {
   const { idClube } = useParams()
@@ -34,7 +38,13 @@ export function ClubeForm() {
   const [nome, setNome] = useState('')
   const [descricao, setDescricao] = useState('')
   const [filtro, setFiltro] = useState<EstadoFiltro>(estadoVazio())
-  const [arquivos, setArquivos] = useState<File[]>([])
+  // Fotos: na criação ficam no formulário; na edição, no modal "Editar fotos".
+  const [itensFotos, setItensFotos] = useState<ItemFoto[]>([])
+  const [preparandoFotos, setPreparandoFotos] = useState(false)
+  const [progresso, setProgresso] = useState<number | null>(null)
+  const [editandoFotos, setEditandoFotos] = useState(false)
+  const [salvandoFotos, setSalvandoFotos] = useState(false)
+  const [erroFotos, setErroFotos] = useState<string | null>(null)
   const [original, setOriginal] = useState<ClubeRespostaDTO | null>(null)
   const [carregando, setCarregando] = useState(ehEdicao)
   const [enviando, setEnviando] = useState(false)
@@ -85,20 +95,23 @@ export function ClubeForm() {
       nome: nome.trim(),
       descricao: descricao.trim() || null,
       filtro: dtoFiltro,
-      fotosClube: original?.fotosClube ?? null,
     }
 
+    if (preparandoFotos) return
     setEnviando(true)
     try {
       if (ehEdicao && idClube) {
-        const resposta = await editarClube(idClube, dados, arquivos)
+        const resposta = await editarClube(idClube, dados)
         toast('sucesso', 'Clube atualizado.')
         if (resposta.data.carrosDesvinculados > 0) {
           toast('info', `${resposta.data.carrosDesvinculados} carro(s) deixaram de atender ao gosto e foram desvinculados.`)
         }
         navigate(`/clubes/${idClube}`)
       } else {
-        const resposta = await criarClube(dados, arquivos)
+        const { arquivos } = montarEnvioFotos(itensFotos)
+        const resposta = await criarClube(dados, arquivos, (e) =>
+          arquivos.length > 0 ? setProgresso(percentualDoEnvio(e)) : undefined,
+        )
         toast('sucesso', 'Clube criado! Você é o administrador.')
         navigate(`/clubes/${resposta.data.idClube}`)
       }
@@ -108,6 +121,41 @@ export function ClubeForm() {
       else setMensagem(mensagemDoErro(erro))
     } finally {
       setEnviando(false)
+      setProgresso(null)
+    }
+  }
+
+  function abrirEditorFotos() {
+    setItensFotos(itensDeUrls(original?.fotosClube))
+    setErroFotos(null)
+    setEditandoFotos(true)
+  }
+
+  function fecharEditorFotos() {
+    if (salvandoFotos) return
+    setEditandoFotos(false)
+    setItensFotos([])
+  }
+
+  /** Edição: salva a lista final de fotos (ordem, capa, trocas e remoções) sem mexer nos dados. */
+  async function aoSalvarFotos() {
+    if (!idClube || preparandoFotos) return
+    setErroFotos(null)
+    setSalvandoFotos(true)
+    const { fotos, arquivos } = montarEnvioFotos(itensFotos)
+    try {
+      const resposta = await salvarFotosClube(idClube, fotos, arquivos, (e) =>
+        arquivos.length > 0 ? setProgresso(percentualDoEnvio(e)) : undefined,
+      )
+      setOriginal(resposta.data)
+      setEditandoFotos(false)
+      setItensFotos([])
+      toast('sucesso', 'Fotos atualizadas.')
+    } catch (erro) {
+      setErroFotos(mensagemDoErro(erro))
+    } finally {
+      setSalvandoFotos(false)
+      setProgresso(null)
     }
   }
 
@@ -132,7 +180,7 @@ export function ClubeForm() {
             <div className="campo-largo">
               <CampoTexto
                 id="nome"
-                rotulo="Nome (máx 50)"
+                rotulo="Nome (até 50 caracteres)"
                 obrigatorio
                 maxLength={50}
                 value={nome}
@@ -143,7 +191,7 @@ export function ClubeForm() {
             <div className="campo-largo">
               <CampoArea
                 id="descricao"
-                rotulo="Descrição (opcional, máx 500)"
+                rotulo="Descrição (opcional, até 500 caracteres)"
                 maxLength={500}
                 rows={3}
                 value={descricao}
@@ -155,14 +203,33 @@ export function ClubeForm() {
         </div>
 
         <div className="form-secao">
-          <h2>Fotos do clube (até {MAX_FOTOS} — jpg/jpeg/png)</h2>
-          <UploadImagens
-            maximo={MAX_FOTOS}
-            arquivos={arquivos}
-            aoMudar={setArquivos}
-            urlsAtuais={ehEdicao && arquivos.length === 0 ? original?.fotosClube ?? [] : []}
-          />
-          {ehEdicao && arquivos.length > 0 && <p className="abreviado">As fotos selecionadas substituirão todas as atuais.</p>}
+          <h2>Fotos do clube</h2>
+          {ehEdicao && original ? (
+            <div className="form-fotos-edicao">
+              <p className="abreviado">
+                As fotos são salvas separadamente dos dados do clube. A primeira foto é a capa.
+              </p>
+              <div className="form-fotos-carrossel">
+                <CarrosselFotos fotos={original.fotosClube} alt={original.nome} />
+              </div>
+              <div className="form-acoes">
+                <Botao variante="secundario" onClick={abrirEditorFotos}>
+                  Editar fotos
+                </Botao>
+              </div>
+            </div>
+          ) : (
+            <>
+              <p className="abreviado">A primeira foto é a capa do clube. Você pode mudar a ordem antes de criar.</p>
+              <EditorFotos
+                itens={itensFotos}
+                aoMudar={setItensFotos}
+                aoPreparar={setPreparandoFotos}
+                descricao={nome.trim() || 'Clube'}
+              />
+              <ProgressoEnvio percentual={progresso} />
+            </>
+          )}
         </div>
 
         <div className="form-secao">
@@ -176,7 +243,7 @@ export function ClubeForm() {
         </div>
 
         <div className="form-acoes">
-          <Botao type="submit" carregando={enviando}>
+          <Botao type="submit" carregando={enviando || (!ehEdicao && preparandoFotos)}>
             {ehEdicao ? 'Salvar alterações' : 'Criar clube'}
           </Botao>
           <Botao variante="texto" onClick={() => navigate(ehEdicao ? `/clubes/${idClube}` : '/clubes')}>
@@ -184,6 +251,27 @@ export function ClubeForm() {
           </Botao>
         </div>
       </form>
+
+      {ehEdicao && original && (
+        <Modal
+          aberto={editandoFotos}
+          titulo="Editar fotos"
+          largo
+          confirmarRotulo="Salvar fotos"
+          confirmarCarregando={salvandoFotos || preparandoFotos}
+          aoConfirmar={() => void aoSalvarFotos()}
+          aoFechar={fecharEditorFotos}
+        >
+          {erroFotos && <Alerta tipo="erro">{erroFotos}</Alerta>}
+          <EditorFotos
+            itens={itensFotos}
+            aoMudar={setItensFotos}
+            aoPreparar={setPreparandoFotos}
+            descricao={original.nome}
+          />
+          <ProgressoEnvio percentual={progresso} />
+        </Modal>
+      )}
     </div>
   )
 }

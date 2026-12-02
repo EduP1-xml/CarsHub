@@ -9,6 +9,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -25,6 +26,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -265,8 +267,8 @@ class EventoInscricaoIntegrationTest extends TesteIntegracaoBase {
                  "dataHoraInicio":"@DIA1@T09:00:00","dataHoraFim":"@DIA1@T18:00:00"}
                 """.replace("\n", "").replace("@DIA1@", DIA_DO_EVENTO).replace("@DIA2@", DIA_SEGUINTE);
 
-        mockMvc.perform(multipart(org.springframework.http.HttpMethod.PUT, BASE_EVENTOS + "/{idEvento}", idEvento).with(csrfToken())
-                        .file(new MockMultipartFile("dados", "", "application/json", corpo.getBytes()))
+        mockMvc.perform(put(BASE_EVENTOS + "/{idEvento}", idEvento).with(csrfToken())
+                        .contentType(MediaType.APPLICATION_JSON).content(corpo)
                         .header("Authorization", tokenDe(organizador)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.descricao").value("Descricao atualizada"))
@@ -289,8 +291,8 @@ class EventoInscricaoIntegrationTest extends TesteIntegracaoBase {
                  "dataHoraInicio":"@DIA1@T09:00:00","dataHoraFim":"@DIA1@T18:00:00"}
                 """.replace("\n", "").replace("@DIA1@", DIA_DO_EVENTO).replace("@DIA2@", DIA_SEGUINTE);
 
-        mockMvc.perform(multipart(org.springframework.http.HttpMethod.PUT, BASE_EVENTOS + "/{idEvento}", idEvento).with(csrfToken())
-                        .file(new MockMultipartFile("dados", "", "application/json", corpo.getBytes()))
+        mockMvc.perform(put(BASE_EVENTOS + "/{idEvento}", idEvento).with(csrfToken())
+                        .contentType(MediaType.APPLICATION_JSON).content(corpo)
                         .header("Authorization", tokenDe(organizador)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.rua").value("Rua B"));
@@ -303,9 +305,8 @@ class EventoInscricaoIntegrationTest extends TesteIntegracaoBase {
     void patchComNumeroLongo400() throws Exception {
         UUID idEvento = criarEvento(10);
 
-        mockMvc.perform(multipart(org.springframework.http.HttpMethod.PATCH, BASE_EVENTOS + "/{idEvento}", idEvento).with(csrfToken())
-                        .file(new MockMultipartFile("dados", "", "application/json",
-                                "{\"numero\":\"123456\"}".getBytes()))
+        mockMvc.perform(patch(BASE_EVENTOS + "/{idEvento}", idEvento).with(csrfToken())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"numero\":\"123456\"}")
                         .header("Authorization", tokenDe(organizador)))
                 .andExpect(status().isBadRequest());
     }
@@ -315,9 +316,8 @@ class EventoInscricaoIntegrationTest extends TesteIntegracaoBase {
     void patchComUfInvalida400() throws Exception {
         UUID idEvento = criarEvento(10);
 
-        mockMvc.perform(multipart(org.springframework.http.HttpMethod.PATCH, BASE_EVENTOS + "/{idEvento}", idEvento).with(csrfToken())
-                        .file(new MockMultipartFile("dados", "", "application/json",
-                                "{\"uf\":\"SPP\"}".getBytes()))
+        mockMvc.perform(patch(BASE_EVENTOS + "/{idEvento}", idEvento).with(csrfToken())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"uf\":\"SPP\"}")
                         .header("Authorization", tokenDe(organizador)))
                 .andExpect(status().isBadRequest());
     }

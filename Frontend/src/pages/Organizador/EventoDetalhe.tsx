@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Alerta } from '../../components/Alerta'
 import { Botao } from '../../components/Botao'
+import { CarrosselFotos } from '../../components/CarrosselFotos'
 import { CampoSelect } from '../../components/FormField'
 import { LoadingPagina } from '../../components/Loading'
 import { Modal } from '../../components/Modal'
@@ -118,12 +119,8 @@ export function EventoDetalhe() {
       {mensagem && <Alerta tipo="erro">{mensagem}</Alerta>}
 
       {evento.urlFotoEvento.length > 0 && (
-        <div className="galeria" style={{ marginBottom: 16 }}>
-          {evento.urlFotoEvento.map((url, indice) => (
-            <a key={indice} href={url} target="_blank" rel="noreferrer">
-              <img src={url} alt={`Foto ${indice + 1} do evento`} />
-            </a>
-          ))}
+        <div className="detalhe-evento-fotos">
+          <CarrosselFotos fotos={evento.urlFotoEvento} alt={`Fotos do evento ${evento.nome}`} abrirEmNovaAba />
         </div>
       )}
 

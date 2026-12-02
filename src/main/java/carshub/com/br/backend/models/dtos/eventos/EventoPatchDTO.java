@@ -43,13 +43,14 @@ public record EventoPatchDTO(
         @Pattern(regexp = "\\d{8}", message = "O CEP deve conter exatamente 8 dígitos")
         String cep,
 
-        @Future(message = "A data de início deve estar no futuro")
+        @Future(message = "A data e a hora de início devem ser posteriores ao momento atual.")
         LocalDateTime dataHoraInicio,
 
-        @Future(message = "A data de fim deve estar no futuro")
+        @Future(message = "A data e a hora de término devem ser posteriores ao momento atual.")
         LocalDateTime dataHoraFim,
 
-        List<String> urlFotoEvento,
+        // FOTOS: sem URLs aqui — no cadastro vao como arquivos e na edicao pelo
+        // endpoint proprio PUT .../{idEvento}/fotos (nenhuma URL externa entra).
 
         // Carros aceitos no evento (opcional). Ausente/vazio = aberto a todos.
         @jakarta.validation.Valid
