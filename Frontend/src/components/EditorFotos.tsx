@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { Alerta } from './Alerta'
-import { ACEITAR_IMAGENS, AJUDA_FOTOS, MAX_FOTOS, prepararFoto, validarTotalDasFotos } from '../utils/fotos'
+import {
+  ACEITAR_IMAGENS,
+  AJUDA_FOTOS,
+  MAX_FOTOS,
+  ehTelaDeToque,
+  prepararFoto,
+  temMouse,
+  validarTotalDasFotos,
+} from '../utils/fotos'
 
 /** Item da lista de fotos: foto já gravada (URL) ou foto nova (arquivo ainda não enviado). */
 export type ItemFoto =
@@ -39,9 +47,6 @@ interface EditorFotosProps {
   maximo?: number
 }
 
-const ehToque = () => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches
-const temMouse = () => typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches
-
 /**
  * FOTOS — editor único de carro, evento e clube:
  *   - computador: arrastar e soltar arquivos (e colar com Ctrl+V);
@@ -64,8 +69,8 @@ export function EditorFotos({ itens, aoMudar, descricao, aoPreparar, maximo = MA
   const [aviso, setAviso] = useState<string | null>(null)
   const [preparando, setPreparando] = useState(false)
   const [soltandoArquivos, setSoltandoArquivos] = useState(false)
-  const [mostrarCamera] = useState(ehToque)
-  const [mostrarAreaSoltar] = useState(() => temMouse() || !ehToque())
+  const [mostrarCamera] = useState(ehTelaDeToque)
+  const [mostrarAreaSoltar] = useState(() => temMouse() || !ehTelaDeToque())
 
   // Prévia criada UMA vez por arquivo novo e liberada quando o arquivo sai da lista ou o editor fecha.
   const previasRef = useRef(new Map<File, string>())

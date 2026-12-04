@@ -197,9 +197,5 @@ Limites: 5 fotos (422), 20MB por foto / 100MB soma (413), dados 1MB (413), requi
 
 ## 7. Decisões pendentes relacionadas
 
-- **Rodar no celular** (pendente, não implementar sozinho): quando chegar um teste que exige celular (câmera do editor, etapa 4), **apresentar as opções ao usuário**:
-  1. `API_BASE` relativo ao host da página + `FRONTEND_URL` com o IP + `STORAGE_S3_URL_BASE` com o IP + firewall (5173/8080/9000). Só funciona na rede Wi-Fi; não funciona com túnel HTTPS.
-  2. Proxy reverso no nginx do front (e no Vite em desenvolvimento) para `/api` e as fotos; o front chama `/api/carshub`. Dispensa CORS, funciona com túnel e prepara a produção; mexe em `Frontend/nginx.conf` e `docker-compose.yaml`.
-
-  Alternativas de HTTPS e de teste: seção 10 do `plano-acao-fotos.md`. A decisão deve vir antes da implementação completa do HTTPS.
-- **Teste de câmera no celular** ("Tirar foto" do carro, evento e clube, e as câmeras da etapa 4): fica para quando a forma de rodar no celular for decidida.
+- **Rodar no celular** (decidido em 02/12/2026: **proxy reverso no nginx do frontend**). O front chama `/api/carshub` (relativo) e o nginx (`Frontend/nginx.conf`) repassa `/api/` ao backend, `/carshub-uploads/uploads/` ao RustFS e `/uploads/` ao backend; o Vite faz o mesmo em `npm run dev`. As URLs de foto passaram a ser relativas (`STORAGE_S3_URL_BASE=/carshub-uploads` no compose; `/uploads/...` no disco local) e a `MigracaoUrlFotos` reescreve na subida as URLs antigas do bucket. No celular: `http://<IP do PC>:5173` (o `iniciar.ps1` mostra o IP; liberar a 5173 no firewall). O GPS do navegador exige HTTPS, então só funciona no celular com túnel/HTTPS. O que falta para o HTTPS completo está na seção 10 do `plano-acao-fotos.md`.
+- **Teste de câmera no celular** ("Tirar foto" do carro, evento e clube, e as câmeras da etapa 4): liberado pelo proxy reverso (ver o item acima).

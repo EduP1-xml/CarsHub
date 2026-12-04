@@ -25,5 +25,11 @@ while ($true) {
     }
 }
 
+# Endereço para abrir no celular (mesma rede Wi-Fi): IP do computador na rede local.
+$ips = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+    Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' -and $_.InterfaceAlias -notmatch 'vEthernet|WSL|Loopback|Docker' } |
+    Select-Object -ExpandProperty IPAddress
+foreach ($ip in $ips) { Write-Host "No celular (mesma rede Wi-Fi): http://${ip}:5173" }
+
 Write-Host 'CarsHub no ar. Abrindo http://localhost:5173'
 Start-Process 'http://localhost:5173'

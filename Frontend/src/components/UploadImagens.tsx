@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alerta } from './Alerta'
-import { ACEITAR_IMAGENS, AJUDA_FOTOS, AJUDA_FOTO_UNICA, prepararFoto, validarTotalDasFotos } from '../utils/fotos'
+import {
+  ACEITAR_IMAGENS,
+  AJUDA_FOTOS,
+  AJUDA_FOTO_UNICA,
+  ehTelaDeToque,
+  prepararFoto,
+  validarTotalDasFotos,
+} from '../utils/fotos'
 
 interface UploadImagensProps {
   /** Máximo de arquivos aceitos (MAX_FOTOS para carro/evento/clube, 1 para fotos avulsas). */
@@ -12,6 +19,8 @@ interface UploadImagensProps {
   urlsAtuais?: string[]
   /** true = somente um arquivo (foto de perfil). */
   unico?: boolean
+  /** No celular, mostra um botão que abre a câmera (ex.: "Tirar selfie" com 'user'). */
+  camera?: { modo: 'environment' | 'user'; rotulo: string }
 }
 
 /**
@@ -20,8 +29,17 @@ interface UploadImagensProps {
  * regra final é do backend). Um lote maior que as vagas restantes aceita as
  * primeiras e avisa quantas ficaram de fora.
  */
-export function UploadImagens({ maximo, arquivos, aoMudar, urlsAtuais = [], unico = false }: UploadImagensProps) {
+export function UploadImagens({
+  maximo,
+  arquivos,
+  aoMudar,
+  urlsAtuais = [],
+  unico = false,
+  camera,
+}: UploadImagensProps) {
   const inputRef = useRef<HTMLInputElement>(null)
+  const cameraRef = useRef<HTMLInputElement>(null)
+  const [mostrarCamera] = useState(() => !!camera && ehTelaDeToque())
   const [erroLocal, setErroLocal] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   const [preparando, setPreparando] = useState(false)
@@ -34,6 +52,7 @@ export function UploadImagens({ maximo, arquivos, aoMudar, urlsAtuais = [], unic
     if (!lista || lista.length === 0) return
     const escolhidos = Array.from(lista)
     if (inputRef.current) inputRef.current.value = ''
+    if (cameraRef.current) cameraRef.current.value = ''
     setErroLocal(null)
     setAviso(null)
 
@@ -84,8 +103,34 @@ export function UploadImagens({ maximo, arquivos, aoMudar, urlsAtuais = [], unic
           onClick={() => inputRef.current?.click()}
           disabled={preparando || (!unico && arquivos.length >= maximo)}
         >
-          {preparando ? 'Preparando fotos…' : unico ? 'Escolher imagem' : `Adicionar foto (${arquivos.length}/${maximo})`}
+          {preparando
+            ? 'Preparando fotos…'
+            : unico
+              ? mostrarCamera
+                ? 'Galeria'
+                : 'Escolher imagem'
+              : `Adicionar foto (${arquivos.length}/${maximo})`}
         </button>
+        {mostrarCamera && camera && (
+          <>
+            <button
+              type="button"
+              className="botao botao-secundario"
+              onClick={() => cameraRef.current?.click()}
+              disabled={preparando || (!unico && arquivos.length >= maximo)}
+            >
+              {camera.rotulo}
+            </button>
+            <input
+              ref={cameraRef}
+              type="file"
+              accept={ACEITAR_IMAGENS}
+              capture={camera.modo}
+              hidden
+              onChange={(e) => void aoSelecionar(e.target.files)}
+            />
+          </>
+        )}
         <input
           ref={inputRef}
           type="file"

@@ -18,7 +18,6 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.sync.RequestBody;
@@ -206,6 +205,21 @@ public class FileStorageService {
                 """.formatted(s3Bucket);
     }
 
+    /**
+     * Trecho fixo das URLs de foto do bucket ("/{bucket}/uploads/") e o prefixo
+     * que elas devem ter com a base publica atual. Vazio no disco local.
+     */
+    public Optional<PrefixoUrlFotos> prefixoUrlFotosS3() {
+        if (!s3Ativo()) {
+            return Optional.empty();
+        }
+        String sufixo = "/" + RAIZ_STORAGE + "/";
+        return Optional.of(new PrefixoUrlFotos("/" + s3Bucket + sufixo, baseUrlS3() + sufixo));
+    }
+
+    public record PrefixoUrlFotos(String marcador, String prefixoAtual) {
+    }
+
     /** Base publica das fotos no S3 (sem barra no fim). */
     private String baseUrlS3() {
         String base = (s3UrlBase != null && !s3UrlBase.isBlank())
@@ -269,11 +283,12 @@ public class FileStorageService {
         return UUID.randomUUID() + "_" + nomeOriginal;
     }
 
+    /**
+     * URL RELATIVA (/uploads/...): o navegador pede ao proxy do frontend, que
+     * repassa ao backend. Nao grava host nem porta, entao vale em qualquer endereco.
+     */
     private String montarUriDeDownload(String caminhoRelativo) {
-        return ServletUriComponentsBuilder.fromCurrentContextPath()
-                .path("/" + RAIZ_STORAGE + "/")
-                .path(caminhoRelativo)
-                .toUriString();
+        return "/" + RAIZ_STORAGE + "/" + caminhoRelativo;
     }
 
     /** Pasta do DONO do arquivo, conforme o tipo de usuario (1.5: raiz/tipoUsuario/idUsuario/nomeFoto). */

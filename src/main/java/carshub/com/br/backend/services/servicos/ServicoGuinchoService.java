@@ -445,7 +445,7 @@ public class ServicoGuinchoService {
         LocalizacaoGeocodificadaDTO origem = resolverLocalizacao(
                 latitudeInformada, longitudeInformada, enderecoInformado,
                 guincho.getLatitude(), guincho.getLongitude(),
-                "Cadastre a sua localização (PUT /api/carshub/guinchos/localizacao) ou informe latitude/longitude ou o endereço na requisição para ver os chamados da sua região.");
+                "Cadastre a sua localização em Perfil > Localização (botão \"Salvar localização\") ou, nesta tela, clique em \"Usar meu GPS\" ou digite o endereço e clique em \"Buscar\" para ver os chamados da sua região.");
 
         atualizarLocalizacaoDoPerfilDoGuincho(guincho, origem);
 

@@ -276,15 +276,15 @@ Além dos itens da tabela, cada miniatura tem o botão **"Trocar"**, que substit
 
 Sem atalhos. Cada etapa altera o backend e a tela correspondente ao mesmo tempo, então a aplicação continua funcionando entre uma etapa e outra. Ao fim de cada etapa: testes, rebuild do Docker, validação do usuário e só então o commit.
 
-| Etapa | Ações | Resultado |
-|---|---|---|
-| 0 | Documentação | Este plano atualizado com as decisões e a observação sobre HTTPS (seção 10) |
-| 1 | **B1 + B2 + B5 + B8**, exclusão de arquivo (base do B7), **F0** | Limite 5 centralizado, ordem persistida, task de nulos, tamanhos coerentes e compressão no navegador |
-| 2 | **B3 + B4** para carro, **F1 + F2**, garagem do **F4** | Carro com editor de fotos independente e capa na garagem |
-| 3 | **B3** para evento e clube, **F3**, carrosséis do **F4** | Evento e clube no mesmo modelo |
-| 4 | **F5** | Câmera e compressão nas fotos de serviço e de perfil; a foto de perfil anterior é apagada |
-| 5 | Varredura do **B7** | Órfãos antigos e de falhas removidos diariamente |
-| 6 | **F6** | Nenhuma linguagem técnica na interface |
+| Etapa | Ações | Resultado | Status |
+|---|---|---|---|
+| 0 | Documentação | Este plano atualizado com as decisões e a observação sobre HTTPS (seção 10) | Concluída |
+| 1 | **B1 + B2 + B5 + B8**, exclusão de arquivo (base do B7), **F0** | Limite 5 centralizado, ordem persistida, task de nulos, tamanhos coerentes e compressão no navegador | Concluída (e9b9867) |
+| 2 | **B3 + B4** para carro, **F1 + F2**, garagem do **F4** | Carro com editor de fotos independente e capa na garagem | Concluída (efb8a1e) |
+| 3 | **B3** para evento e clube, **F3**, carrosséis do **F4** | Evento e clube no mesmo modelo | Concluída (a44e6ab) |
+| 4 | **F5** | Câmera e compressão nas fotos de serviço e de perfil; a foto de perfil anterior é apagada | Concluída (com confirmação das fotos do serviço e proxy reverso para o celular) |
+| 5 | Varredura do **B7** | Órfãos antigos e de falhas removidos diariamente | Pendente |
+| 6 | **F6** | Nenhuma linguagem técnica na interface | Pendente |
 
 ---
 
@@ -312,28 +312,28 @@ Sem atalhos. Cada etapa altera o backend e a tela correspondente ao mesmo tempo,
 
 ## 9. Checklist de aceite
 
-- [ ] O limite 5 vem de `app.fotos.maximo` no backend e de `MAX_FOTOS` no frontend, sem outros números fixos.
-- [ ] Carro e evento aceitam 5 fotos e rejeitam 6, com mensagem clara (frontend e backend).
-- [ ] No computador, arrastar vários arquivos adiciona as fotos, e um lote acima do limite aceita as vagas restantes e avisa.
-- [ ] No celular, "Tirar foto" abre a câmera traseira e "Galeria" permite selecionar várias fotos.
-- [ ] **Toda** imagem enviada pela aplicação (carro, evento, serviço e perfil) passa por `comprimirImagem` antes do envio, e fotos típicas de celular ficam abaixo de 2 MB.
-- [ ] O backend limita cada foto a 20MB (`max-file-size`) e **a soma das fotos** a 100MB (validação na aplicação). Os dados do formulário não consomem essa cota.
-- [ ] A parte `dados` do multipart e as requisições JSON comuns têm um teto separado contra abuso (1MB, configurável), com resposta 413. O `max-request-size` é 101MB (fotos + dados).
-- [ ] O frontend valida os limites de foto (20MB cada, 100MB no total) sobre os arquivos já comprimidos.
-- [ ] Dá para reordenar arrastando (computador) e com ◀ ▶ (qualquer dispositivo).
-- [ ] "Definir como capa" move a foto para a primeira posição, e o selo "Capa" aparece.
-- [ ] Editar permite remover, adicionar, reordenar e trocar a capa sem reenviar as fotos que não mudaram.
-- [ ] O backend rejeita URLs que não pertencem ao carro ou ao evento.
-- [ ] A ordem persiste depois de recarregar a página.
-- [ ] A garagem mostra a capa sem uma chamada de detalhe por carro.
-- [ ] O detalhe do evento (público e do organizador) usa o carrossel.
-- [ ] As fotos inicial e final do serviço e a foto de perfil oferecem a câmera no celular.
+- [x] O limite 5 vem de `app.fotos.maximo` no backend e de `MAX_FOTOS` no frontend, sem outros números fixos.
+- [x] Carro e evento aceitam 5 fotos e rejeitam 6, com mensagem clara (frontend e backend).
+- [x] No computador, arrastar vários arquivos adiciona as fotos, e um lote acima do limite aceita as vagas restantes e avisa.
+- [x] No celular, "Tirar foto" abre a câmera traseira e "Galeria" permite selecionar várias fotos.
+- [x] **Toda** imagem enviada pela aplicação (carro, evento, serviço e perfil) passa por `comprimirImagem` antes do envio, e fotos típicas de celular ficam abaixo de 2 MB.
+- [x] O backend limita cada foto a 20MB (`max-file-size`) e **a soma das fotos** a 100MB (validação na aplicação). Os dados do formulário não consomem essa cota.
+- [x] A parte `dados` do multipart e as requisições JSON comuns têm um teto separado contra abuso (1MB, configurável), com resposta 413. O `max-request-size` é 101MB (fotos + dados).
+- [x] O frontend valida os limites de foto (20MB cada, 100MB no total) sobre os arquivos já comprimidos.
+- [x] Dá para reordenar arrastando (computador) e com ◀ ▶ (qualquer dispositivo).
+- [x] "Definir como capa" move a foto para a primeira posição, e o selo "Capa" aparece.
+- [x] Editar permite remover, adicionar, reordenar e trocar a capa sem reenviar as fotos que não mudaram.
+- [x] O backend rejeita URLs que não pertencem ao carro ou ao evento.
+- [x] A ordem persiste depois de recarregar a página.
+- [x] A garagem mostra a capa sem uma chamada de detalhe por carro.
+- [x] O detalhe do evento (público e do organizador) usa o carrossel.
+- [x] As fotos inicial e final do serviço e a foto de perfil oferecem a câmera no celular.
 - [ ] Nenhuma tela do projeto mostra "PATCH", "PUT", "slot", "foto1/foto2", "backend" ou códigos HTTP para o usuário.
-- [ ] Carro, evento e clube têm o botão "Editar fotos" separado dos dados, e dá para trocar só a foto de uma posição.
-- [ ] A foto de perfil continua sendo 1 para todos os tipos de usuário.
-- [ ] A task de hora em hora apaga URLs nulas e renumera a ordem.
+- [x] Carro, evento e clube têm o botão "Editar fotos" separado dos dados, e dá para trocar só a foto de uma posição.
+- [x] A foto de perfil continua sendo 1 para todos os tipos de usuário.
+- [x] A task de hora em hora apaga URLs nulas e renumera a ordem.
 - [ ] Foto removida, trocada ou de entidade excluída some do storage, e a varredura diária remove os órfãos com mais de 24h.
-- [ ] Testes de integração atualizados e passando.
+- [x] Testes de integração atualizados e passando.
 
 ---
 

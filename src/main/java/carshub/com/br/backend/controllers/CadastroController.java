@@ -32,8 +32,8 @@ public class CadastroController {
     public ResponseEntity<String> registrar(@Valid @RequestBody CadastroDTO dados) {
         servicoCadastro.registrarUsuario(dados);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body("Usuário registrado com sucesso. Continue o cadastro em /api/carshub/usuarios/cadastrar/individual "
-                        + "e confirme o código enviado para o seu e-mail.");
+                .body("Usuário registrado com sucesso. Preencha os dados da próxima etapa, clique em \"Continuar\" "
+                        + "e depois confirme o código enviado para o seu e-mail (botão \"Confirmar\").");
     }
 
     /**

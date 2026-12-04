@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Alerta } from '../../components/Alerta'
 import { Botao } from '../../components/Botao'
@@ -5,7 +6,8 @@ import { EstadoVazio } from '../../components/EstadoVazio'
 import { LoadingPagina } from '../../components/Loading'
 import { Paginacao } from '../../components/Paginacao'
 import { BadgeStatusServico, BadgeTipoServico } from '../../components/BadgeStatus'
-import { listarPainelConsolidado } from '../../api/servicos'
+import { aceitarProposta, listarPainelConsolidado, rejeitarProposta, type PrefixoChamado } from '../../api/servicos'
+import { useToast } from '../../context/ToastContext'
 import { usePaginacao } from '../../hooks/usePaginacao'
 import type { ServicoRespostaDTO } from '../../types/api'
 import { LABEL_SERVICOS_OFERTADOS } from '../../utils/enums'
@@ -21,7 +23,29 @@ export function ServicosColecionador() {
   const { envelope, carregando, erro, irParaPagina, atualizar } =
     usePaginacao<ServicoRespostaDTO>(listarPainelConsolidado)
 
-  const prefixoDe = (tipo: string) => (tipo === 'MECANICO' ? 'mecanicos' : 'guinchos')
+  const { toast } = useToast()
+  const [emAndamento, setEmAndamento] = useState<{ id: string; acao: 'confirmar' | 'cancelar' } | null>(null)
+
+  const prefixoDe = (tipo: string): PrefixoChamado => (tipo === 'MECANICO' ? 'mecanicos' : 'guinchos')
+
+  async function responderProposta(servico: ServicoRespostaDTO, acao: 'confirmar' | 'cancelar') {
+    setEmAndamento({ id: servico.idServico, acao })
+    try {
+      const prefixo = prefixoDe(servico.tipoServico)
+      if (acao === 'confirmar') {
+        await aceitarProposta(prefixo, servico.idServico)
+        toast('sucesso', 'Proposta aceita! O prestador está a caminho.')
+      } else {
+        await rejeitarProposta(prefixo, servico.idServico)
+        toast('sucesso', 'Proposta recusada. A solicitação voltou a ficar disponível para outros prestadores.')
+      }
+    } catch (e) {
+      toast('erro', mensagemDoErro(e))
+    } finally {
+      setEmAndamento(null)
+      atualizar()
+    }
+  }
 
   return (
     <div>
@@ -85,10 +109,30 @@ export function ServicosColecionador() {
               </div>
             )}
           </div>
-          <div className="card-acoes">
+          <div className="card-acoes card-acoes-separadas">
+            {servico.status === 'PROPOSTA' && (
+              <div className="botoes-inline">
+                <Botao
+                  variante="sucesso"
+                  carregando={emAndamento?.id === servico.idServico && emAndamento.acao === 'confirmar'}
+                  disabled={emAndamento !== null}
+                  onClick={() => void responderProposta(servico, 'confirmar')}
+                >
+                  Aceitar proposta
+                </Botao>
+                <Botao
+                  variante="secundario"
+                  carregando={emAndamento?.id === servico.idServico && emAndamento.acao === 'cancelar'}
+                  disabled={emAndamento !== null}
+                  onClick={() => void responderProposta(servico, 'cancelar')}
+                >
+                  Rejeitar proposta
+                </Botao>
+              </div>
+            )}
             <Link
               to={`/servicos/${prefixoDe(servico.tipoServico)}/${servico.idServico}`}
-              className="botao botao-primario"
+              className="botao botao-primario card-acao-direita"
               style={{ textDecoration: 'none' }}
             >
               Ver detalhe

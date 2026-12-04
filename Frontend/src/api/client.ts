@@ -3,7 +3,8 @@
 // PROIBIDO axios/fetch avulso dentro de pages/components.
 //
 //  • Base URL única e constante
-//  • withCredentials: true (cookie XSRF-TOKEN cross-origin 5173 → 8080)
+//  • Caminho relativo: o nginx (ou o Vite em dev) repassa /api ao backend,
+//    então a página e a API têm a mesma origem em qualquer endereço.
 //  • Authorization: Bearer <accessToken> SÓ quando expiraEm > Date.now()
 //      (o filtro JWT valida o header SEMPRE que ele existe — inclusive em rotas
 //       públicas: token expirado em rota pública responde 401. Por isso, em
@@ -20,7 +21,7 @@ import type { SessaoAuth } from '../utils/sessao'
 import { lerSessao, limparSessao, salvarSessao, montarSessao } from '../utils/sessao'
 import type { LoginResponseDTO, RenovacaoTokenDTO } from '../types/api'
 
-export const API_BASE = 'http://localhost:8080/api/carshub'
+export const API_BASE = '/api/carshub'
 
 /** Evento disparado quando o refresh falha (401 irrecuperável): AuthContext limpa e redireciona ao login. */
 export const EVENTO_LOGOUT = 'carshub:logout'

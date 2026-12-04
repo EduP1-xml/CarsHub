@@ -78,6 +78,16 @@ export function ServicoDetalhe() {
     void carregar()
   }, [carregar])
 
+  /** Consulta sem loading nem tela de erro: uma falha passageira não derruba a página. */
+  const atualizarEmSilencio = useCallback(async () => {
+    try {
+      const resposta = await buscarMeuChamado(prefixoTipado, idServico)
+      setServico(resposta.data)
+    } catch {
+      // A próxima consulta tenta de novo.
+    }
+  }, [prefixoTipado, idServico])
+
   /** Runner genérico: executa a ação e recarrega; em 422 (concorrência/estado) faz refetch (R1). */
   const executar = useCallback(
     async (nome: string, acao: () => Promise<{ data: ServicoRespostaDTO }>, mensagemSucesso: string) => {
@@ -357,6 +367,7 @@ export function ServicoDetalhe() {
               rotuloOutro={rotuloPrestador}
               confirmando={acaoEmAndamento === 'conclusao'}
               mensagem={null}
+              aoAtualizar={atualizarEmSilencio}
               aoConfirmar={() =>
                 executar('conclusao', () => confirmarConclusaoColecionador(prefixoTipado, idServico), 'Conclusão confirmada por você.')
               }

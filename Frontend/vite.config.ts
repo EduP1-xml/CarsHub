@@ -1,12 +1,21 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-// Porta 5173 (default FRONTEND_URL do backend — CORS já liberado).
-// O backend fica em http://localhost:8080 e é acessado via API_BASE em src/api/client.ts.
+// Em desenvolvimento (npm run dev), o Vite faz o mesmo papel do nginx do
+// container: o front chama só caminhos relativos (/api, fotos) e o Vite repassa.
+// host: true publica o servidor na rede, para abrir no celular pelo IP.
+const repassar = (destino: string) => ({ target: destino, xfwd: true })
+
 export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
     strictPort: true,
+    host: true,
+    proxy: {
+      '/api': repassar('http://localhost:8080'),
+      '/uploads': repassar('http://localhost:8080'),
+      '/carshub-uploads/uploads': { target: 'http://localhost:9000', changeOrigin: true },
+    },
   },
 })

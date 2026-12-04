@@ -30,8 +30,10 @@ services:
       # 1.5 UPLOADS: storage S3 (RustFS) na rede do compose. O backend cria
       # o bucket e aplica a leitura publica no bootstrap (FileStorageService).
       STORAGE_S3_ENDPOINT: http://rustfs:9000
-      # URL publica das fotos vista pelo NAVEGADOR (fora da rede do compose)
-      STORAGE_S3_URL_BASE: http://localhost:9000/carshub-uploads
+      # URL publica das fotos, RELATIVA: o navegador pede ao nginx do frontend
+      # (/carshub-uploads/...), que repassa ao RustFS. Funciona em qualquer
+      # endereco (localhost, IP da rede, tunel HTTPS).
+      STORAGE_S3_URL_BASE: /carshub-uploads
     volumes:
       # Mapeia a pasta de uploads do container para o seu computador local
       - ./uploads:/app/uploads
@@ -41,9 +43,10 @@ services:
       rustfs:
         condition: service_started
 
-  # Frontend React: build do Vite servido pelo nginx. Publicado na 5173 porque
-  # é a origem liberada no CORS do backend (FRONTEND_URL). Para abrir o
-  # navegador sozinho quando tudo subir, use o iniciar.ps1 na raiz.
+  # Frontend React: build do Vite servido pelo nginx, que também é o PROXY
+  # REVERSO de /api (backend) e das fotos (RustFS) — ver Frontend/nginx.conf.
+  # Publicado na 5173. Para abrir o navegador sozinho, use o iniciar.ps1.
+  # No celular (mesma rede Wi-Fi): http://<IP do computador>:5173
   frontend:
     build: ./Frontend
     container_name: carshub-frontend
@@ -57,6 +60,7 @@ services:
       retries: 10
     depends_on:
       - backend
+      - rustfs
 
   # 1.5 UPLOADS: storage compativel com S3 — RustFS, substituto do MinIO
   # (cujas imagens sairam do Docker Hub). API S3 na porta 9000 e console

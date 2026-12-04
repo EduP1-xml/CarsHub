@@ -1,5 +1,6 @@
 package carshub.com.br.backend.controllers;
 
+import carshub.com.br.backend.config.MigracaoUrlFotos;
 import carshub.com.br.backend.models.entities.Carro;
 import carshub.com.br.backend.models.entities.Entusiasta;
 import carshub.com.br.backend.tasks.FotosNulasTask;
@@ -52,6 +53,9 @@ class FotosBaseIntegrationTest extends TesteIntegracaoBase {
 
     @Autowired
     private FotosNulasTask fotosNulasTask;
+
+    @Autowired
+    private MigracaoUrlFotos migracaoUrlFotos;
 
     @Value("${app.upload.dir}")
     private String diretorioUpload;
@@ -176,6 +180,37 @@ class FotosBaseIntegrationTest extends TesteIntegracaoBase {
 
         assertThat(urls).containsExactly("http://localhost/uploads/x/primeira.png", "http://localhost/uploads/x/segunda.png");
         assertThat(ordens).containsExactly(0, 1);
+    }
+
+    @Test
+    @DisplayName("migracao reescreve URL antiga do bucket para a base atual e nao toca as demais")
+    void migracaoReescreveUrlsAntigas() {
+        Entusiasta entusiasta = novoColecionador("migurl");
+        Carro carro = criarCarro(repositorioCarro, entusiasta.getColecionador(), placaUnico());
+        byte[] id = bytesDoUuid(carro.getId());
+
+        String insercao = "INSERT INTO FotosCarro_Carro (idCarro_Carro, fotosCarro_Carro, ordemFoto_Carro) VALUES (?, ?, ?)";
+        jdbcTemplate.update(insercao, id, "http://localhost:9000/carshub-uploads/uploads/colecionador/a.jpg", 0);
+        jdbcTemplate.update(insercao, id, "/carshub-uploads/uploads/colecionador/b.jpg", 1);
+        jdbcTemplate.update(insercao, id, "https://externo.com/foto.jpg", 2);
+        jdbcTemplate.update("UPDATE Usuario SET urlFotoPerfil_Usuario = ? WHERE id_Usuario = ?",
+                "http://192.168.0.5:9000/carshub-uploads/uploads/colecionador/perfil.png", bytesDoUuid(entusiasta.getId()));
+
+        String marcador = "/carshub-uploads/uploads/";
+        migracaoUrlFotos.reescrever(marcador, marcador);
+        int segundaRodada = migracaoUrlFotos.reescrever(marcador, marcador);
+
+        List<String> urls = jdbcTemplate.queryForList(
+                "SELECT fotosCarro_Carro FROM FotosCarro_Carro WHERE idCarro_Carro = ? ORDER BY ordemFoto_Carro",
+                String.class, (Object) id);
+        assertThat(urls).containsExactly(
+                "/carshub-uploads/uploads/colecionador/a.jpg",
+                "/carshub-uploads/uploads/colecionador/b.jpg",
+                "https://externo.com/foto.jpg");
+        assertThat(jdbcTemplate.queryForObject("SELECT urlFotoPerfil_Usuario FROM Usuario WHERE id_Usuario = ?",
+                String.class, (Object) bytesDoUuid(entusiasta.getId())))
+                .isEqualTo("/carshub-uploads/uploads/colecionador/perfil.png");
+        assertThat(segundaRodada).isZero();
     }
 
     // ------------------------------------------------------------------

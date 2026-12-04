@@ -8,7 +8,7 @@ export function Layout() {
       <main className="conteudo">
         <Outlet />
       </main>
-      <footer className="rodape">CarsHub — frontend React (Vite) · API em http://localhost:8080/api/carshub</footer>
+      <footer className="rodape">CarsHub</footer>
     </div>
   )
 }

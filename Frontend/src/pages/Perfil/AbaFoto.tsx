@@ -7,8 +7,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { extrairErro, mensagemDoErro } from '../../utils/erros'
 
-/** F9/F28/F35 — foto de perfil: multipart "arquivo" (1 imagem). 201 → texto com a URL.
- *  Formato inválido → 415; nome com ".." → 400; > 100MB → 413. */
+/** F9/F28/F35 — foto de perfil: UMA imagem, comprimida antes do envio; a anterior é apagada no servidor. */
 export function AbaFoto({ ator }: { ator: Ator }) {
   const { usuario, atualizarSessaoLocal } = useAuth()
   const { toast } = useToast()
@@ -38,7 +37,6 @@ export function AbaFoto({ ator }: { ator: Ator }) {
   return (
     <div className="form-secao">
       {mensagem && <Alerta tipo="erro">{mensagem}</Alerta>}
-      <div className="help-bloco">Envie uma imagem JPG, JPEG ou PNG de até 100MB.</div>
 
       {usuario?.urlFotoPerfil && (
         <img
@@ -51,6 +49,7 @@ export function AbaFoto({ ator }: { ator: Ator }) {
       <UploadImagens
         maximo={1}
         unico
+        camera={{ modo: 'user', rotulo: 'Tirar selfie' }}
         arquivos={arquivo ? [arquivo] : []}
         aoMudar={(arquivos) => setArquivo(arquivos[0] ?? null)}
       />

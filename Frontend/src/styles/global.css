@@ -1463,3 +1463,40 @@ table.tabela th {
   justify-content: center;
   flex-shrink: 0;
 }
+
+/* Serviço: fotos finais do colecionador e do prestador lado a lado */
+.fotos-finais {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.foto-final {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.9rem;
+}
+.foto-final .foto-evidencia,
+.envio-evidencia .foto-evidencia {
+  width: 100%;
+  max-width: 320px;
+}
+.envio-evidencia {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+@media (max-width: 560px) {
+  .fotos-finais {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Card com ações à esquerda e "Ver detalhe" à direita, na mesma linha */
+.card-acoes-separadas {
+  align-items: center;
+}
+.card-acao-direita {
+  margin-left: auto;
+}

@@ -54,6 +54,16 @@ export function ServicoDetalhePrestador({ prefixo }: { prefixo: PrefixoChamado }
     void carregar()
   }, [carregar])
 
+  /** Consulta sem loading nem tela de erro: uma falha passageira não derruba a página. */
+  const atualizarEmSilencio = useCallback(async () => {
+    try {
+      const resposta = await buscarChamadoPrestador(prefixo, idServico)
+      setServico(resposta.data)
+    } catch {
+      // A próxima consulta tenta de novo.
+    }
+  }, [prefixo, idServico])
+
   const executar = useCallback(
     async (nome: string, acao: () => Promise<{ data: ServicoRespostaDTO }>, mensagemSucesso: string) => {
       setMensagemAcao(null)
@@ -240,6 +250,7 @@ export function ServicoDetalhePrestador({ prefixo }: { prefixo: PrefixoChamado }
           rotuloOutro={rotuloColecionador}
           confirmando={acaoEmAndamento === 'conclusao'}
           mensagem={null}
+          aoAtualizar={atualizarEmSilencio}
           aoConfirmar={() =>
             executar('conclusao', () => confirmarConclusaoPrestador(prefixo, idServico), 'Conclusão confirmada por você.')
           }

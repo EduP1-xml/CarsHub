@@ -14,6 +14,11 @@ export const MAX_BYTES_TOTAL_FOTOS = 100 * 1024 * 1024
 /** Tipos aceitos (iguais ao backend). Com image/jpeg no accept, o iPhone já converte HEIC para JPEG. */
 export const ACEITAR_IMAGENS = 'image/jpeg,image/png,.jpg,.jpeg,.png'
 
+/** Tela de toque (celular/tablet): é onde os botões de câmera aparecem. */
+export const ehTelaDeToque = () =>
+  typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches
+export const temMouse = () => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: fine)').matches
+
 export const AJUDA_FOTO_UNICA = 'JPG, JPEG ou PNG · até 20MB'
 export const AJUDA_FOTOS = 'JPG, JPEG ou PNG · até 20MB por foto · até 100MB no total'
 
