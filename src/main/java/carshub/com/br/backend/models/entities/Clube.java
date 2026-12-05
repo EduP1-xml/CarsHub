@@ -72,8 +72,7 @@ public class Clube {
 
     /**
      * FOTOS: 0 a app.fotos.maximo (ValidadorFotos), na ordem escolhida pelo admin;
-     * a posicao 0 e a CAPA. A ordem fica gravada em ordemFoto_Clube
-     * (NormalizadorOrdemFotos a mantem 0..n-1).
+     * a posicao 0 e a CAPA. A ordem fica gravada em ordemFoto_Clube (0..n-1).
      */
     @ElementCollection
     @CollectionTable(name = "FotosClube_Clube", joinColumns = @JoinColumn(name = "idClube_Clube"))

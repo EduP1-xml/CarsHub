@@ -114,7 +114,7 @@ public class Evento {
 
     /**
      * FOTOS: ate app.fotos.maximo, na ordem escolhida pelo organizador; a posicao 0 e a CAPA.
-     * A ordem fica gravada em ordemFoto_Evento (NormalizadorOrdemFotos a mantem 0..n-1).
+     * A ordem fica gravada em ordemFoto_Evento (0..n-1).
      */
     @ElementCollection
     @CollectionTable(name = "UrlFoto_Evento", joinColumns = @JoinColumn(name = "id_Evento"))

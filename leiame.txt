@@ -196,8 +196,9 @@ Observações do modo manual:
     uploads vão para a pasta uploads/ do projeto — o RustFS não é
     necessário. Se quiser usar o RustFS mesmo assim: rode
     "docker compose up -d rustfs" e no .env coloque
-    STORAGE_S3_ENDPOINT=http://localhost:9000 e
-    STORAGE_S3_URL_BASE=http://localhost:9000/carshub-uploads.
+    STORAGE_S3_ENDPOINT=http://localhost:9000 (deixe STORAGE_S3_URL_BASE
+    vazio: as fotos são gravadas com o caminho relativo /carshub-uploads/...,
+    que o Vite do "npm run dev" repassa ao RustFS).
   - O backend lê o banco em jdbc:mysql://localhost:3307/carshub.
 
 ---------------------------------------------------------------------

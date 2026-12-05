@@ -25,7 +25,7 @@ A expressão "sinal de escuta" indica o que a banca quer ver: uma mudança peque
 | Botões de salvar | Um único **"Salvar alterações"** nos formulários de edição (envia só o que mudou). O PUT continua existindo no backend. |
 | Linguagem de API | **Nunca** aparece para o usuário ("PATCH", "PUT", "slot", "foto1", "backend", códigos HTTP, anotações). A correção vale para **todo o projeto**, não só para as telas de fotos. |
 | Exibição | A capa vem na projeção da garagem (`fotoCapa`), sem uma chamada por carro. **Carrossel** em toda tela que exibe mais de 1 foto de uma galeria (carro, evento, clube). As evidências do serviço (foto inicial e finais) continuam em **seções separadas**, porque são de etapas diferentes. |
-| URLs nulas | Uma **task de hora em hora** apaga as linhas com URL nula (herança da troca por posição) e renumera a ordem. A ordem das fotos já existentes é preenchida **automaticamente na subida** do backend, sem script manual. |
+| URLs nulas | ~~Uma task de hora em hora apaga as linhas com URL nula (herança da troca por posição) e renumera a ordem. A ordem das fotos já existentes é preenchida automaticamente na subida do backend.~~ **Removido em 04/12/2026** (decisão do usuário): com o banco recriado do zero e o código atual, que não gera foto nula nem sem ordem, a migração da ordem, a task de nulos e o normalizador foram apagados, junto com a migração de URLs antigas. |
 | Tipos aceitos | **jpeg, jpg e png**, no frontend e no backend (o backend já aceitava os três). |
 | Órfãos | **No escopo:** exclusão imediata do arquivo removido ou trocado (depois do commit) + **varredura diária** que apaga do storage o que não é referenciado há mais de 24h. |
 | Execução | **Sem atalhos.** Implementação em etapas, cada uma validada antes do commit (seção 6). |
@@ -106,7 +106,8 @@ Legenda de esforço: **P** = até meio dia · **M** = 1 a 2 dias · **G** = 3 di
 
 ### B2. Ordem persistida (capa = posição 0) + task de URLs nulas — **P**
 - Adicionar `@OrderColumn` em `Carro.fotosCarro`, `Evento.urlFotoEvento` e `Clube.fotosClube`, seguindo a convenção de nomes do projeto: `ordemFoto_Carro`, `ordemFoto_Evento` e `ordemFoto_Clube`.
-- **Normalização automática** (`NormalizadorOrdemFotos`), sem script manual:
+- > **Removido em 04/12/2026** (decisão do usuário): com o banco recriado do zero e o código atual, que não gera foto nula nem sem ordem, a migração da ordem, a task de nulos e o normalizador foram apagados, junto com a migração de URLs antigas.
+- ~~**Normalização automática** (`NormalizadorOrdemFotos`), sem script manual:~~
   - roda **na subida** do backend, para preencher a ordem das fotos que já existem;
   - roda **de hora em hora** (`FotosNulasTask`), para apagar as linhas com URL nula (criadas pela antiga troca por posição);
   - nas duas situações, **renumera a ordem (0..n-1)** de cada entidade afetada. Sem isso, o `@OrderColumn` devolveria `null` nos buracos ao carregar a lista.
@@ -283,7 +284,7 @@ Sem atalhos. Cada etapa altera o backend e a tela correspondente ao mesmo tempo,
 | 2 | **B3 + B4** para carro, **F1 + F2**, garagem do **F4** | Carro com editor de fotos independente e capa na garagem | Concluída (efb8a1e) |
 | 3 | **B3** para evento e clube, **F3**, carrosséis do **F4** | Evento e clube no mesmo modelo | Concluída (a44e6ab) |
 | 4 | **F5** | Câmera e compressão nas fotos de serviço e de perfil; a foto de perfil anterior é apagada | Concluída (com confirmação das fotos do serviço e proxy reverso para o celular) |
-| 5 | Varredura do **B7** | Órfãos antigos e de falhas removidos diariamente | Pendente |
+| 5 | Varredura do **B7** | Órfãos antigos e de falhas removidos diariamente | Concluída (horário em `LIMPEZA_ORFAOS_CRON`) |
 | 6 | **F6** | Nenhuma linguagem técnica na interface | Pendente |
 
 ---
@@ -331,8 +332,8 @@ Sem atalhos. Cada etapa altera o backend e a tela correspondente ao mesmo tempo,
 - [ ] Nenhuma tela do projeto mostra "PATCH", "PUT", "slot", "foto1/foto2", "backend" ou códigos HTTP para o usuário.
 - [x] Carro, evento e clube têm o botão "Editar fotos" separado dos dados, e dá para trocar só a foto de uma posição.
 - [x] A foto de perfil continua sendo 1 para todos os tipos de usuário.
-- [x] A task de hora em hora apaga URLs nulas e renumera a ordem.
-- [ ] Foto removida, trocada ou de entidade excluída some do storage, e a varredura diária remove os órfãos com mais de 24h.
+- [x] ~~A task de hora em hora apaga URLs nulas e renumera a ordem.~~ Removida em 04/12/2026 (ver B2).
+- [x] Foto removida, trocada ou de entidade excluída some do storage, e a varredura (padrão diário às 4h, configurável em `LIMPEZA_ORFAOS_CRON`) remove os órfãos com mais de 24h.
 - [x] Testes de integração atualizados e passando.
 
 ---
@@ -352,3 +353,4 @@ Sem atalhos. Cada etapa altera o backend e a tela correspondente ao mesmo tempo,
   - o frontend precisa chamar o backend por um endereço que o celular alcance (IP da máquina ou túnel também para a porta 8080), e não por `localhost`;
   - cookies marcados como `Secure` só trafegam em HTTPS. Com HTTP pelo IP, conferir se o login continua funcionando;
   - as fotos no Docker são servidas por `STORAGE_S3_URL_BASE` (`http://localhost:9000/...`), endereço que o celular não alcança. Para ver as fotos no celular, ajustar essa URL para o IP da máquina ou para o túnel.
+  - *Atualização de 04/12/2026:* resolvido pelo proxy reverso. As fotos passaram a ter URL relativa (`/carshub-uploads/...`), e `STORAGE_S3_URL_BASE` vazio já significa `/{bucket}`, dentro ou fora do Docker (ver [HTTPS.md](../HTTPS/HTTPS.md)).

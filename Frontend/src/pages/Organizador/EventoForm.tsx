@@ -23,10 +23,11 @@ import type { EventoPatchDTO, EventoRegistroDTO, EventoRespostaDTO, FiltroCarroD
 import { extrairErro, mensagemDoErro } from '../../utils/erros'
 import { formatarDataHora } from '../../utils/formatadores'
 import {
-  agoraParaInputDatetimeLocal,
+  agoraIsoMinutos,
   apenasDigitos,
-  paraInputDatetimeLocal,
-  paraIsoLocalDateTime,
+  dataHoraBrasileiraParaIso,
+  isoParaDataHoraBrasileira,
+  mascaraDataHora,
 } from '../../utils/validacoes'
 
 interface FormEvento {
@@ -74,8 +75,8 @@ function eventoParaForm(evento: EventoRespostaDTO): FormEvento {
     cidade: evento.cidade,
     uf: evento.uf,
     cep: evento.cep,
-    dataHoraInicio: paraInputDatetimeLocal(evento.dataHoraInicio),
-    dataHoraFim: paraInputDatetimeLocal(evento.dataHoraFim),
+    dataHoraInicio: isoParaDataHoraBrasileira(evento.dataHoraInicio),
+    dataHoraFim: isoParaDataHoraBrasileira(evento.dataHoraFim),
   }
 }
 
@@ -92,8 +93,9 @@ function formParaRegistro(v: FormEvento, filtroCarro: FiltroCarroDTO): EventoReg
     cidade: v.cidade.trim(),
     uf: v.uf.trim().toUpperCase(),
     cep: v.cep.trim(),
-    dataHoraInicio: paraIsoLocalDateTime(v.dataHoraInicio),
-    dataHoraFim: paraIsoLocalDateTime(v.dataHoraFim),
+    // Campos em dd/mm/aaaa hh:mm (validados antes com datasDigitadasValidas).
+    dataHoraInicio: dataHoraBrasileiraParaIso(v.dataHoraInicio) ?? '',
+    dataHoraFim: dataHoraBrasileiraParaIso(v.dataHoraFim) ?? '',
     // Critérios desmarcados vão vazios: sem nenhum critério, o evento fica aberto a todos.
     filtroCarro,
   }
@@ -167,7 +169,7 @@ export function EventoForm() {
    * Mostra o erro nos campos e devolve false quando alguma data/hora já passou.
    */
   function exigirFuturo(datas: { dataHoraInicio?: string | null; dataHoraFim?: string | null }): boolean {
-    const agora = agoraParaInputDatetimeLocal()
+    const agora = agoraIsoMinutos()
     const erros: Record<string, string> = {}
     ;(['dataHoraInicio', 'dataHoraFim'] as const).forEach((campo) => {
       const valor = datas[campo]
@@ -175,6 +177,19 @@ export function EventoForm() {
       const rotulo = campo === 'dataHoraInicio' ? 'O início' : 'O término'
       erros[campo] =
         `${rotulo} precisa ser depois de agora (${formatarDataHora(agora)}). Você informou ${formatarDataHora(valor)}.`
+    })
+    if (Object.keys(erros).length === 0) return true
+    setErrosCampos(erros)
+    return false
+  }
+
+  /** Data/hora digitada incompleta ou impossível (ex.: 31/02, 25:00) → erro no próprio campo. */
+  function datasDigitadasValidas(): boolean {
+    const erros: Record<string, string> = {}
+    ;(['dataHoraInicio', 'dataHoraFim'] as const).forEach((campo) => {
+      if (dataHoraBrasileiraParaIso(valores[campo]) === null) {
+        erros[campo] = 'Data/hora inválida. Use o formato dd/mm/aaaa hh:mm, por exemplo 25/12/2026 14:30.'
+      }
     })
     if (Object.keys(erros).length === 0) return true
     setErrosCampos(erros)
@@ -197,8 +212,9 @@ export function EventoForm() {
     setErrosCampos({})
 
     // Espelho de UX (a regra final é o backend: 422 fim ≤ início; @Future na criação).
-    const inicio = paraIsoLocalDateTime(valores.dataHoraInicio)
-    const fim = paraIsoLocalDateTime(valores.dataHoraFim)
+    if (!datasDigitadasValidas()) return
+    const inicio = dataHoraBrasileiraParaIso(valores.dataHoraInicio) ?? ''
+    const fim = dataHoraBrasileiraParaIso(valores.dataHoraFim) ?? ''
     if (!exigirFuturo({ dataHoraInicio: inicio, dataHoraFim: fim })) return
     if (inicio && fim && fim <= inicio) {
       setMensagem('A data/hora de término do evento não pode ser igual ou anterior à data de início.')
@@ -231,6 +247,7 @@ export function EventoForm() {
     if (!idEvento || !original) return
     setMensagem(null)
     setErrosCampos({})
+    if (!datasDigitadasValidas()) return
 
     const dtoFiltro = estadoParaFiltro(filtro)
     if (!filtroValido(dtoFiltro)) return
@@ -455,11 +472,12 @@ export function EventoForm() {
             id="dataHoraInicio"
             rotulo="Data/hora de início"
             obrigatorio
-            type="datetime-local"
-            min={ehEdicao ? undefined : agoraParaInputDatetimeLocal()}
+            inputMode="numeric"
+            placeholder="dd/mm/aaaa hh:mm"
+            maxLength={16}
             value={valores.dataHoraInicio}
             erro={errosCampos.dataHoraInicio}
-            onChange={(e) => setValor('dataHoraInicio', e.target.value)}
+            onChange={(e) => setValor('dataHoraInicio', mascaraDataHora(e.target.value, valores.dataHoraInicio))}
             ajuda={
               ehEdicao
                 ? 'O início de um evento que já começou não pode ser alterado.'
@@ -470,11 +488,12 @@ export function EventoForm() {
             id="dataHoraFim"
             rotulo="Data/hora de fim"
             obrigatorio
-            type="datetime-local"
-            min={valores.dataHoraInicio || undefined}
+            inputMode="numeric"
+            placeholder="dd/mm/aaaa hh:mm"
+            maxLength={16}
             value={valores.dataHoraFim}
             erro={errosCampos.dataHoraFim}
-            onChange={(e) => setValor('dataHoraFim', e.target.value)}
+            onChange={(e) => setValor('dataHoraFim', mascaraDataHora(e.target.value, valores.dataHoraFim))}
             ajuda="Deve ser posterior ao início."
           />
         </div>

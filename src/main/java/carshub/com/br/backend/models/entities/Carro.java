@@ -162,7 +162,7 @@ public class Carro {
 
     /**
      * FOTOS: ate app.fotos.maximo, na ordem escolhida pelo dono; a posicao 0 e a CAPA.
-     * A ordem fica gravada em ordemFoto_Carro (NormalizadorOrdemFotos a mantem 0..n-1).
+     * A ordem fica gravada em ordemFoto_Carro (0..n-1).
      */
     @ElementCollection
     @CollectionTable(name = "FotosCarro_Carro", joinColumns = @JoinColumn(name = "idCarro_Carro"))

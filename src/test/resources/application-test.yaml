@@ -55,6 +55,12 @@ app:
     anonimizacao-habilitada: true
     dias-retencao-comentarios-servicos: 365
   storage:
+    # A task nao roda nos testes (scheduling desligado); os testes chamam a
+    # varredura direto, numa subpasta propria.
+    limpeza-orfaos:
+      habilitada: true
+      cron: "0 0 4 * * *"
+      idade-minima-horas: 24
     s3:
       # Endpoint vazio = disco local (uploads/). Geocodificação mockada.
       endpoint: ""

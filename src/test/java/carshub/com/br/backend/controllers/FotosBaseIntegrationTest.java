@@ -1,29 +1,20 @@
 package carshub.com.br.backend.controllers;
 
-import carshub.com.br.backend.config.MigracaoUrlFotos;
-import carshub.com.br.backend.models.entities.Carro;
 import carshub.com.br.backend.models.entities.Entusiasta;
-import carshub.com.br.backend.tasks.FotosNulasTask;
 import carshub.com.br.backend.testsupport.TesteIntegracaoBase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MvcResult;
 
-import java.net.URI;
-import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.List;
-import java.util.UUID;
 
 import static carshub.com.br.backend.testsupport.FabricaDeDados.cpfUnico;
-import static carshub.com.br.backend.testsupport.FabricaDeDados.criarCarro;
 import static carshub.com.br.backend.testsupport.FabricaDeDados.criarColecionador;
 import static carshub.com.br.backend.testsupport.FabricaDeDados.emailUnico;
 import static carshub.com.br.backend.testsupport.FabricaDeDados.placaUnico;
@@ -38,8 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * FOTOS — base da funcionalidade: limites de tamanho (413), normalizacao da
- * ordem/URLs nulas, exclusao dos arquivos no storage e erros da foto de perfil.
+ * FOTOS — base da funcionalidade: limites de tamanho (413), exclusao dos arquivos no storage e erros da foto de perfil.
  *
  * Os limites de tamanho do profile de teste sao REDUZIDOS (application-test.yaml:
  * soma das fotos 2MB, dados 64KB) para nao montar 100MB em memoria.
@@ -47,15 +37,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class FotosBaseIntegrationTest extends TesteIntegracaoBase {
 
     private static final String CARROS = "/api/carshub/colecionador/carros";
-
-    @Autowired
-    private JdbcTemplate jdbcTemplate;
-
-    @Autowired
-    private FotosNulasTask fotosNulasTask;
-
-    @Autowired
-    private MigracaoUrlFotos migracaoUrlFotos;
 
     @Value("${app.upload.dir}")
     private String diretorioUpload;
@@ -84,12 +65,9 @@ class FotosBaseIntegrationTest extends TesteIntegracaoBase {
     }
 
     private Path arquivoLocalDaUrl(String url) {
-        String caminho = URI.create(url).getPath().substring("/uploads/".length());
+        assertThat(url).startsWith("/uploads/");
+        String caminho = url.substring("/uploads/".length());
         return Paths.get(diretorioUpload).toAbsolutePath().normalize().resolve(caminho);
-    }
-
-    private static byte[] bytesDoUuid(UUID id) {
-        return ByteBuffer.allocate(16).putLong(id.getMostSignificantBits()).putLong(id.getLeastSignificantBits()).array();
     }
 
     // ------------------------------------------------------------------
@@ -151,66 +129,6 @@ class FotosBaseIntegrationTest extends TesteIntegracaoBase {
                         .content("{\"latitude\":-23.55,\"longitude\":-46.63}")
                         .with(csrfToken()).header("Authorization", tokenDe(entusiasta)))
                 .andExpect(status().isNoContent());
-    }
-
-    // ------------------------------------------------------------------
-    // Normalizacao: URLs nulas + ordem 0..n-1 (task de hora em hora)
-    // ------------------------------------------------------------------
-
-    @Test
-    @DisplayName("task horaria apaga URL nula e renumera a ordem mantendo a sequencia original")
-    void taskRemoveNulasERenumera() {
-        Entusiasta entusiasta = novoColecionador("nulas");
-        Carro carro = criarCarro(repositorioCarro, entusiasta.getColecionador(), placaUnico());
-        byte[] id = bytesDoUuid(carro.getId());
-
-        String insercao = "INSERT INTO FotosCarro_Carro (idCarro_Carro, fotosCarro_Carro, ordemFoto_Carro) VALUES (?, ?, ?)";
-        jdbcTemplate.update(insercao, id, "http://localhost/uploads/x/segunda.png", 7);
-        jdbcTemplate.update(insercao, id, null, 3);
-        jdbcTemplate.update(insercao, id, "http://localhost/uploads/x/primeira.png", 1);
-
-        fotosNulasTask.removerFotosNulas();
-
-        List<String> urls = jdbcTemplate.queryForList(
-                "SELECT fotosCarro_Carro FROM FotosCarro_Carro WHERE idCarro_Carro = ? ORDER BY ordemFoto_Carro",
-                String.class, (Object) id);
-        List<Integer> ordens = jdbcTemplate.queryForList(
-                "SELECT ordemFoto_Carro FROM FotosCarro_Carro WHERE idCarro_Carro = ? ORDER BY ordemFoto_Carro",
-                Integer.class, (Object) id);
-
-        assertThat(urls).containsExactly("http://localhost/uploads/x/primeira.png", "http://localhost/uploads/x/segunda.png");
-        assertThat(ordens).containsExactly(0, 1);
-    }
-
-    @Test
-    @DisplayName("migracao reescreve URL antiga do bucket para a base atual e nao toca as demais")
-    void migracaoReescreveUrlsAntigas() {
-        Entusiasta entusiasta = novoColecionador("migurl");
-        Carro carro = criarCarro(repositorioCarro, entusiasta.getColecionador(), placaUnico());
-        byte[] id = bytesDoUuid(carro.getId());
-
-        String insercao = "INSERT INTO FotosCarro_Carro (idCarro_Carro, fotosCarro_Carro, ordemFoto_Carro) VALUES (?, ?, ?)";
-        jdbcTemplate.update(insercao, id, "http://localhost:9000/carshub-uploads/uploads/colecionador/a.jpg", 0);
-        jdbcTemplate.update(insercao, id, "/carshub-uploads/uploads/colecionador/b.jpg", 1);
-        jdbcTemplate.update(insercao, id, "https://externo.com/foto.jpg", 2);
-        jdbcTemplate.update("UPDATE Usuario SET urlFotoPerfil_Usuario = ? WHERE id_Usuario = ?",
-                "http://192.168.0.5:9000/carshub-uploads/uploads/colecionador/perfil.png", bytesDoUuid(entusiasta.getId()));
-
-        String marcador = "/carshub-uploads/uploads/";
-        migracaoUrlFotos.reescrever(marcador, marcador);
-        int segundaRodada = migracaoUrlFotos.reescrever(marcador, marcador);
-
-        List<String> urls = jdbcTemplate.queryForList(
-                "SELECT fotosCarro_Carro FROM FotosCarro_Carro WHERE idCarro_Carro = ? ORDER BY ordemFoto_Carro",
-                String.class, (Object) id);
-        assertThat(urls).containsExactly(
-                "/carshub-uploads/uploads/colecionador/a.jpg",
-                "/carshub-uploads/uploads/colecionador/b.jpg",
-                "https://externo.com/foto.jpg");
-        assertThat(jdbcTemplate.queryForObject("SELECT urlFotoPerfil_Usuario FROM Usuario WHERE id_Usuario = ?",
-                String.class, (Object) bytesDoUuid(entusiasta.getId())))
-                .isEqualTo("/carshub-uploads/uploads/colecionador/perfil.png");
-        assertThat(segundaRodada).isZero();
     }
 
     // ------------------------------------------------------------------

@@ -35,17 +35,11 @@ export function apenasDigitosCodigo(valor: string, maximo = 6): string {
   return valor.replace(/\D/g, '').slice(0, maximo)
 }
 
-/** "2026-11-09T10:00" (datetime-local) → "2026-11-09T10:00:00" (LocalDateTime ISO sem offset). */
-export function paraIsoLocalDateTime(valor: string): string {
-  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(valor)) return `${valor}:00`
-  return valor
-}
-
 /**
- * Momento atual no formato do input datetime-local ("2026-11-09T10:00"), no fuso
- * do navegador. Serve de "min" do campo e para comparar data E hora com agora.
+ * Momento atual como "2026-11-09T10:00" (ISO sem segundos), no fuso do
+ * navegador. Serve para comparar data E hora com agora.
  */
-export function agoraParaInputDatetimeLocal(): string {
+export function agoraIsoMinutos(): string {
   const agora = new Date()
   const doisDigitos = (n: number) => String(n).padStart(2, '0')
   return (
@@ -54,10 +48,43 @@ export function agoraParaInputDatetimeLocal(): string {
   )
 }
 
-/** "2026-11-09T10:00:00" → "2026-11-09T10:00" (para o input datetime-local). */
-export function paraInputDatetimeLocal(iso: string | null | undefined): string {
-  if (!iso) return ''
-  return iso.slice(0, 16)
+/**
+ * Máscara dd/mm/aaaa hh:mm de digitação (data e hora no padrão brasileiro, em
+ * qualquer idioma de navegador). Mesma regra da mascaraData: apagar não remonta.
+ */
+export function mascaraDataHora(valor: string, anterior: string): string {
+  const digitosNovo = valor.replace(/\D/g, '')
+  const digitosAnterior = anterior.replace(/\D/g, '')
+  if (digitosNovo.length <= digitosAnterior.length) return valor
+
+  const d = digitosNovo.slice(0, 12)
+  let resultado = d.slice(0, 2)
+  if (d.length > 2) resultado += `/${d.slice(2, 4)}`
+  if (d.length > 4) resultado += `/${d.slice(4, 8)}`
+  if (d.length > 8) resultado += ` ${d.slice(8, 10)}`
+  if (d.length > 10) resultado += `:${d.slice(10, 12)}`
+  return resultado
+}
+
+/**
+ * "dd/mm/aaaa hh:mm" completo e válido → "aaaa-mm-ddThh:mm:00" (LocalDateTime
+ * que o backend espera). Vazio → '' (o backend acusa o campo obrigatório);
+ * incompleto ou inválido → null.
+ */
+export function dataHoraBrasileiraParaIso(valor: string): string | null {
+  const texto = valor.trim()
+  if (texto === '') return ''
+  const m = /^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2})$/.exec(texto)
+  if (!m) return null
+  if (!dataBrasileiraValida(`${m[1]}/${m[2]}/${m[3]}`)) return null
+  if (Number(m[4]) > 23 || Number(m[5]) > 59) return null
+  return `${m[3]}-${m[2]}-${m[1]}T${m[4]}:${m[5]}:00`
+}
+
+/** "2026-11-09T10:00:00" (do backend) → "09/11/2026 10:00" (para o campo). */
+export function isoParaDataHoraBrasileira(iso: string | null | undefined): string {
+  const m = iso ? /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(iso) : null
+  return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : ''
 }
 
 /**

@@ -26,6 +26,7 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadBucketRequest;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.PutBucketPolicyRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
@@ -36,11 +37,13 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /**
  * 1.5 UPLOADS:
@@ -206,25 +209,16 @@ public class FileStorageService {
     }
 
     /**
-     * Trecho fixo das URLs de foto do bucket ("/{bucket}/uploads/") e o prefixo
-     * que elas devem ter com a base publica atual. Vazio no disco local.
+     * Base publica das fotos no S3 (sem barra no fim). Vazia = RELATIVA, "/{bucket}"
+     * (ex.: /carshub-uploads), servida pelo proxy do frontend (nginx no Docker,
+     * Vite em desenvolvimento). Assim o padrao e o mesmo dentro e fora do Docker
+     * e nunca grava o endereco interno do storage. Preencher so para uma base
+     * diferente de proposito (ex.: CDN em producao).
      */
-    public Optional<PrefixoUrlFotos> prefixoUrlFotosS3() {
-        if (!s3Ativo()) {
-            return Optional.empty();
-        }
-        String sufixo = "/" + RAIZ_STORAGE + "/";
-        return Optional.of(new PrefixoUrlFotos("/" + s3Bucket + sufixo, baseUrlS3() + sufixo));
-    }
-
-    public record PrefixoUrlFotos(String marcador, String prefixoAtual) {
-    }
-
-    /** Base publica das fotos no S3 (sem barra no fim). */
-    private String baseUrlS3() {
+    String baseUrlS3() {
         String base = (s3UrlBase != null && !s3UrlBase.isBlank())
                 ? s3UrlBase
-                : s3Endpoint + "/" + s3Bucket;
+                : "/" + s3Bucket;
         return base.replaceAll("/+$", "");
     }
 
@@ -406,60 +400,108 @@ public class FileStorageService {
             log.debug("URL fora do storage da aplicação, nada a apagar: {}", url);
             return;
         }
+        excluirCaminho(caminho.get());
+    }
+
+    /**
+     * Apaga um arquivo pelo caminho relativo (tipoUsuario/idUsuario/nome).
+     * Devolve true se a exclusao foi feita (ou o arquivo ja nao existia). Nunca
+     * lanca excecao: a falha so e registrada no log.
+     */
+    public boolean excluirCaminho(String caminhoRelativo) {
+        if (!caminhoRelativoSeguro(caminhoRelativo)) {
+            log.warn("Caminho de arquivo recusado na exclusão: {}", caminhoRelativo);
+            return false;
+        }
         try {
             if (s3Ativo()) {
                 clienteS3().deleteObject(DeleteObjectRequest.builder()
                         .bucket(s3Bucket)
-                        .key(RAIZ_STORAGE + "/" + caminho.get())
+                        .key(RAIZ_STORAGE + "/" + caminhoRelativo)
                         .build());
             } else {
-                Files.deleteIfExists(diretorioArmazenamento.resolve(caminho.get()).normalize());
+                Files.deleteIfExists(diretorioArmazenamento.resolve(caminhoRelativo).normalize());
             }
+            return true;
         } catch (IOException | RuntimeException ex) {
-            log.warn("Não foi possível apagar o arquivo {} do storage: {}", caminho.get(), ex.getMessage());
+            log.warn("Não foi possível apagar o arquivo {} do storage: {}", caminhoRelativo, ex.getMessage());
+            return false;
         }
+    }
+
+    // --- LISTAGEM (VARREDURA DE ORFAOS) ---
+
+    /** Arquivo guardado no storage: caminho relativo a uploads/ e data da ultima alteracao. */
+    public record ArquivoArmazenado(String caminhoRelativo, Instant modificadoEm) {
+    }
+
+    /**
+     * Lista os arquivos do storage ativo (S3 ou disco) dentro de uploads/{subpasta}.
+     * Subpasta vazia = todos. Erro de acesso ao storage e propagado: quem varre
+     * precisa saber que a listagem falhou para nao concluir nada a partir dela.
+     */
+    public List<ArquivoArmazenado> listarArquivos(String subpasta) {
+        String prefixo = subpasta == null ? "" : subpasta;
+        if (prefixo.contains("..")) {
+            throw new IllegalArgumentException("Subpasta inválida: " + subpasta);
+        }
+        if (s3Ativo()) {
+            String raiz = RAIZ_STORAGE + "/";
+            return clienteS3().listObjectsV2Paginator(ListObjectsV2Request.builder()
+                            .bucket(s3Bucket)
+                            .prefix(raiz + prefixo)
+                            .build())
+                    .contents().stream()
+                    .filter(objeto -> !objeto.key().endsWith("/"))
+                    .map(objeto -> new ArquivoArmazenado(objeto.key().substring(raiz.length()), objeto.lastModified()))
+                    .toList();
+        }
+
+        Path inicio = diretorioArmazenamento.resolve(prefixo).normalize();
+        if (!inicio.startsWith(diretorioArmazenamento) || !Files.isDirectory(inicio)) {
+            return List.of();
+        }
+        try (Stream<Path> caminhos = Files.walk(inicio)) {
+            return caminhos.filter(Files::isRegularFile)
+                    .map(this::arquivoLocal)
+                    .toList();
+        } catch (IOException ex) {
+            throw new IllegalStateException("Não foi possível listar a pasta de uploads.", ex);
+        }
+    }
+
+    private ArquivoArmazenado arquivoLocal(Path arquivo) {
+        String relativo = diretorioArmazenamento.relativize(arquivo).toString().replace('\\', '/');
+        try {
+            return new ArquivoArmazenado(relativo, Files.getLastModifiedTime(arquivo).toInstant());
+        } catch (IOException ex) {
+            throw new IllegalStateException("Não foi possível ler a data do arquivo " + relativo + ".", ex);
+        }
+    }
+
+    private boolean caminhoRelativoSeguro(String relativo) {
+        if (relativo == null || relativo.isBlank() || relativo.contains("..") || relativo.startsWith("/")) {
+            return false;
+        }
+        return s3Ativo() || diretorioArmazenamento.resolve(relativo).normalize().startsWith(diretorioArmazenamento);
     }
 
     /**
      * Caminho relativo (tipoUsuario/idUsuario/nome) de uma URL gerada por este
-     * servico. Com S3, a URL precisa comecar pela base publica do bucket; no
-     * disco, pelo caminho /uploads/ (o host varia: localhost, IP, dominio).
+     * servico, no UNICO formato aceito: relativo, comecando pela base publica do
+     * bucket (S3, ex.: /carshub-uploads/uploads/...) ou por /uploads/ (disco).
+     * Qualquer outro formato (com host, porta ou link externo) nao e do storage.
      * Caminhos com ".." ou fora da pasta de uploads sao recusados.
      */
-    Optional<String> caminhoRelativoDaUrl(String url) {
+    public Optional<String> caminhoRelativoDaUrl(String url) {
         if (url == null || url.isBlank()) {
             return Optional.empty();
         }
-        String prefixo = "/" + RAIZ_STORAGE + "/";
-        String relativo;
-        if (s3Ativo()) {
-            String base = baseUrlS3() + prefixo;
-            if (!url.startsWith(base)) {
-                return Optional.empty();
-            }
-            relativo = url.substring(base.length());
-        } else {
-            String caminhoDaUrl;
-            try {
-                caminhoDaUrl = URI.create(url).getPath();
-            } catch (IllegalArgumentException urlInvalida) {
-                return Optional.empty();
-            }
-            if (caminhoDaUrl == null || !caminhoDaUrl.startsWith(prefixo)) {
-                return Optional.empty();
-            }
-            relativo = caminhoDaUrl.substring(prefixo.length());
-        }
-
-        if (relativo.isBlank() || relativo.contains("..") || relativo.startsWith("/")) {
+        String prefixo = (s3Ativo() ? baseUrlS3() : "") + "/" + RAIZ_STORAGE + "/";
+        if (!url.startsWith(prefixo)) {
             return Optional.empty();
         }
-        if (!s3Ativo()) {
-            Path destino = diretorioArmazenamento.resolve(relativo).normalize();
-            if (!destino.startsWith(diretorioArmazenamento)) {
-                return Optional.empty();
-            }
-        }
-        return Optional.of(relativo);
+        String relativo = url.substring(prefixo.length());
+        return caminhoRelativoSeguro(relativo) ? Optional.of(relativo) : Optional.empty();
     }
 }

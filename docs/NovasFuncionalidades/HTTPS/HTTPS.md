@@ -41,9 +41,9 @@ Em [Frontend/vite.config.ts](../../../Frontend/vite.config.ts), o `npm run dev` 
 ### 1.3 URLs relativas
 - O front chama a API por `API_BASE = '/api/carshub'` ([client.ts](../../../Frontend/src/api/client.ts)), sem `http://localhost:8080`.
 - As fotos são gravadas com URL relativa:
-  - `/carshub-uploads/uploads/...` no S3, via `STORAGE_S3_URL_BASE=/carshub-uploads` no [docker-compose.yaml](../../../docker-compose.yaml);
+  - `/carshub-uploads/uploads/...` no S3. Com `STORAGE_S3_URL_BASE` vazio, a base é `/{bucket}`, dentro ou fora do Docker; o [docker-compose.yaml](../../../docker-compose.yaml) ainda declara o valor explicitamente. Só se preenche para uma base diferente de propósito (ex.: CDN);
   - `/uploads/...` no disco local ([FileStorageService.java](../../../src/main/java/carshub/com/br/backend/services/file/FileStorageService.java)).
-- [MigracaoUrlFotos.java](../../../src/main/java/carshub/com/br/backend/config/MigracaoUrlFotos.java) reescreve, na subida, as URLs antigas absolutas (`http://localhost:9000/...`) nas 10 colunas de foto. Pode rodar várias vezes sem efeito colateral e não toca links externos.
+- Só o formato relativo é aceito: uma URL com host ou porta não é reconhecida como foto do storage. O banco foi recriado do zero em 04/12/2026, e a antiga migração de URLs absolutas foi removida.
 
 **Por que isso importa para o HTTPS:** com todas as URLs relativas, não existe "conteúdo misto" (página em HTTPS carregando algo por HTTP). Quando o HTTPS entrar, tudo passa a usar o mesmo protocolo da página.
 

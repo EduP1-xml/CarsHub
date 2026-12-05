@@ -20,9 +20,9 @@ Decisões do usuário (já aplicadas; ver a seção 1.1 do plano):
 | Botões de salvar | Um único **"Salvar alterações"** (envia só o que mudou; avisa "Nenhuma alteração para salvar."). O PUT continua existindo no backend. |
 | Linguagem de API | **Nunca** aparece para o usuário (PATCH, PUT, slot, foto1, backend, códigos HTTP, `@Future`, "geocodificação bloqueante", "máx N", "≥", "1..16"). Vale para **todo o projeto** (etapa 6). |
 | Exibição | Capa na projeção da garagem (`fotoCapa`). **Carrossel** em toda galeria com mais de 1 foto. As evidências do serviço (foto inicial e finais) ficam em **seções separadas** (decisão do usuário: sem carrossel). |
-| URLs nulas | Task **de hora em hora** apaga as linhas com URL nula e renumera a ordem. A ordem das fotos existentes é preenchida **na subida**, sem script manual. |
+| URLs nulas | **Removido em 04/12/2026** (decisão do usuário): com o banco recriado do zero e o código atual, que não gera foto nula nem sem ordem, a migração da ordem, a task de nulos e o normalizador foram apagados, junto com a migração de URLs antigas. |
 | Tipos | jpeg, jpg e png (o backend valida pela extensão). |
-| Órfãos | Exclusão imediata depois do commit (feita) + **varredura diária** de órfãos com mais de 24h (etapa 5, pendente). |
+| Órfãos | Exclusão imediata depois do commit (feita) + **varredura** de órfãos com mais de 24h (etapa 5: `ArquivosOrfaosTask`, horário em `LIMPEZA_ORFAOS_CRON`, padrão 04:00). |
 | Execução | Sem atalhos, em etapas; cada uma é validada pelo usuário antes do commit. |
 
 ---
@@ -77,12 +77,9 @@ Suíte ao fim da etapa 3: **178 testes, 0 falhas.**
 - **`config/LimiteCorpoRequisicaoFilter`:** corpo não multipart acima de 1MB responde 413. Roda depois da cadeia de segurança, para a resposta levar os cabeçalhos de CORS.
 - **`exceptions/TamanhoExcedidoException`** responde 413. No `GlobalException`, o `MaxUploadSizeExceededException` diferencia limite por arquivo e limite da requisição. Usa `HttpStatus.CONTENT_TOO_LARGE` (`PAYLOAD_TOO_LARGE` está obsoleto).
 - **Ordem:** `@OrderColumn` nas três listas: `Carro.fotosCarro` → `ordemFoto_Carro` (tabela `FotosCarro_Carro`), `Evento.urlFotoEvento` → `ordemFoto_Evento` (`UrlFoto_Evento`), `Clube.fotosClube` → `ordemFoto_Clube` (`FotosClube_Clube`). **A capa é a posição 0.** O Hibernate criou as colunas como `int NOT NULL`, e as linhas antigas receberam 0.
-- **`services/file/NormalizadorOrdemFotos`:**
-  - via JdbcTemplate + TransactionTemplate, encontra os donos com URL nula, posição nula, repetida ou com buraco;
-  - para cada um, lê as URLs válidas na ordem, apaga a lista e regrava de 0 a n-1;
-  - é usado por `config/MigracaoOrdemFotos` (`ApplicationRunner`, na subida) e por `tasks/FotosNulasTask` (`@Scheduled(cron = "0 0 * * * *")`).
+- ~~`NormalizadorOrdemFotos`, `MigracaoOrdemFotos`, `FotosNulasTask` e `MigracaoUrlFotos`~~: **Removido em 04/12/2026** (decisão do usuário): com o banco recriado do zero e o código atual, que não gera foto nula nem sem ordem, a migração da ordem, a task de nulos e o normalizador foram apagados, junto com a migração de URLs antigas.
 - **`FileStorageService`:**
-  - `excluirPorUrl(url)` apaga no S3 (`deleteObject`) ou no disco. Só age em URL do próprio storage (no S3, a URL precisa começar pela base do bucket + `/uploads/`; no disco, o caminho precisa começar com `/uploads/`). Nunca lança exceção.
+  - `excluirPorUrl(url)` apaga no S3 (`deleteObject`) ou no disco. Só age em URL do próprio storage, **no formato relativo** (S3: `/carshub-uploads/uploads/...`, ou a base de `STORAGE_S3_URL_BASE`; disco: `/uploads/...`). URL com host ou porta não é aceita. Nunca lança exceção.
   - `excluirDepoisDoCommit(urls)` (`afterCommit`) e `excluirSeTransacaoFalhar(urls)` (rollback).
   - `salvarFotoPerfil` agora é `@Transactional`, lança 404 com `RecursoNaoEncontradoException` e apaga a foto anterior depois do commit.
   - Os 4 endpoints `/foto-perfil` (Entusiasta, Guincho, Mecânico, Organizador) perderam o try/catch; os erros vão para o `GlobalException`.
@@ -137,7 +134,7 @@ Suíte ao fim da etapa 3: **178 testes, 0 falhas.**
 
 ### 4.3 Testes existentes
 
-- **`FotosBaseIntegrationTest`:** 413 da soma das fotos (sem gravar arquivo), da parte `dados` e do JSON comum; fotos abaixo do limite aceitas; task de nulas renumerando; exclusão do carro apagando os arquivos; perfil com formato inválido (415); troca da foto de perfil apagando a anterior.
+- **`FotosBaseIntegrationTest`:** 413 da soma das fotos (sem gravar arquivo), da parte `dados` e do JSON comum; fotos abaixo do limite aceitas; exclusão do carro apagando os arquivos; perfil com formato inválido (415); troca da foto de perfil apagando a anterior.
 - **`FotosCarroIntegrationTest` (13):** ordem e capa; reordenar; trocar só uma posição; remover e misturar; lista vazia; 5 aceitas e 6 recusadas; URL de fora; contrato inválido; 403; PATCH não mexe nas fotos; capa na garagem; envios barrados sem gravar arquivo.
 - **`FotosEventoIntegrationTest` (5):** inclui "evento hoje, daqui a 1 hora, aceito".
 - **`ClubeIntegrationTest`:** fotos pelo endpoint novo; 6 recusadas sem gravar arquivo; só o administrador.
@@ -197,5 +194,5 @@ Limites: 5 fotos (422), 20MB por foto / 100MB soma (413), dados 1MB (413), requi
 
 ## 7. Decisões pendentes relacionadas
 
-- **Rodar no celular** (decidido em 02/12/2026: **proxy reverso no nginx do frontend**). O front chama `/api/carshub` (relativo) e o nginx (`Frontend/nginx.conf`) repassa `/api/` ao backend, `/carshub-uploads/uploads/` ao RustFS e `/uploads/` ao backend; o Vite faz o mesmo em `npm run dev`. As URLs de foto passaram a ser relativas (`STORAGE_S3_URL_BASE=/carshub-uploads` no compose; `/uploads/...` no disco local) e a `MigracaoUrlFotos` reescreve na subida as URLs antigas do bucket. No celular: `http://<IP do PC>:5173` (o `iniciar.ps1` mostra o IP; liberar a 5173 no firewall). O GPS do navegador exige HTTPS, então só funciona no celular com túnel/HTTPS. O que falta para o HTTPS completo está na seção 10 do `plano-acao-fotos.md`.
+- **Rodar no celular** (decidido em 02/12/2026: **proxy reverso no nginx do frontend**). O front chama `/api/carshub` (relativo) e o nginx (`Frontend/nginx.conf`) repassa `/api/` ao backend, `/carshub-uploads/uploads/` ao RustFS e `/uploads/` ao backend; o Vite faz o mesmo em `npm run dev`. As URLs de foto passaram a ser relativas (`STORAGE_S3_URL_BASE` vazio = `/carshub-uploads`, dentro ou fora do Docker; `/uploads/...` no disco local). O formato antigo, com host e porta, não é mais aceito; o banco foi recriado do zero em 04/12/2026. No celular: `http://<IP do PC>:5173` (o `iniciar.ps1` mostra o IP; liberar a 5173 no firewall). O GPS do navegador exige HTTPS, então só funciona no celular com túnel/HTTPS. O que falta para o HTTPS completo está na seção 10 do `plano-acao-fotos.md`.
 - **Teste de câmera no celular** ("Tirar foto" do carro, evento e clube, e as câmeras da etapa 4): liberado pelo proxy reverso (ver o item acima).

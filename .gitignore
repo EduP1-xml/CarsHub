@@ -34,3 +34,6 @@ build/
 
 # SPRINT 6 (11.10): segredos locais nunca entram no git (ver .env.example)
 .env
+
+# Fotos enviadas pela aplicação (storage em disco local) nunca entram no git
+uploads/

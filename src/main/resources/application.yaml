@@ -102,6 +102,14 @@ app:
       chaveAcesso: ${STORAGE_S3_CHAVE_ACESSO}
       chaveSecreta: ${STORAGE_S3_CHAVE_SECRETA}
       urlBase: ${STORAGE_S3_URL_BASE}
+    # FOTOS: varredura (horario no cron) que apaga arquivos do storage que nenhuma
+    # foto do banco referencia e que tem mais que a idade minima (folga para
+    # envios em andamento).
+    limpeza-orfaos:
+      habilitada: ${LIMPEZA_ORFAOS_HABILITADA}
+      # Cron de 6 campos: segundo minuto hora dia-do-mes mes dia-da-semana
+      cron: ${LIMPEZA_ORFAOS_CRON}
+      idade-minima-horas: ${LIMPEZA_ORFAOS_IDADE_MINIMA_HORAS}
   servicos:
     # Tempo maximo, em minutos, que uma proposta espera resposta do colecionador
     minutosExpiracaoProposta: ${MINUTOS_EXPIRACAO_PROPOSTA}
