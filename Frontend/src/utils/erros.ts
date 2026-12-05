@@ -50,7 +50,7 @@ export function extrairErro(error: unknown): ErroNormalizado {
   if (qualquer?.erroDeRede || !qualquer?.response) {
     return {
       status: null,
-      mensagem: 'Não foi possível conectar ao servidor. Verifique se o backend está no ar e tente novamente.',
+      mensagem: 'Não foi possível conectar ao servidor. Verifique a sua conexão com a internet e tente novamente.',
       campos: null,
       retryAfter: null,
       erroDeRede: true,

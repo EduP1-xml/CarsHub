@@ -3,14 +3,7 @@ import { Alerta } from '../../components/Alerta'
 import { Botao } from '../../components/Botao'
 import { CampoTexto } from '../../components/FormField'
 import { LoadingPagina } from '../../components/Loading'
-import {
-  atualizarPerfilParcial,
-  buscarPerfil,
-  substituirPerfil,
-  type Ator,
-  type PerfilPatch,
-  type PerfilPut,
-} from '../../api/perfis'
+import { atualizarPerfilParcial, buscarPerfil, type Ator, type PerfilPatch } from '../../api/perfis'
 import { useAuth } from '../../context/AuthContext'
 import { useForm } from '../../hooks/useForm'
 import { useToast } from '../../context/ToastContext'
@@ -26,8 +19,9 @@ interface FormPerfil {
 }
 
 /**
- * F7/F28/F35 — GET /{ator}/perfil pré-carrega (PerfilUsuarioDTO); PUT exige nome+telefone
- * (guincho: placa; os serviços do mecânico ficam na página "Serviços ofertados"); PATCH parcial (vazio/nulo = não alterar).
+ * F7/F28/F35 — dados do perfil. Um único "Salvar alterações": envia só o que mudou
+ * (atualização parcial). Nome e telefone não podem ficar vazios; a placa do guincho
+ * vazia mantém a atual. Os serviços do mecânico ficam na página "Serviços ofertados".
  */
 export function AbaDados({ ator }: { ator: Ator }) {
   const { usuario, atualizarSessaoLocal } = useAuth()
@@ -40,7 +34,7 @@ export function AbaDados({ ator }: { ator: Ator }) {
   const [perfil, setPerfil] = useState<PerfilUsuarioDTO | null>(null)
   const [carregando, setCarregando] = useState(true)
   const [mensagem, setMensagem] = useState<string | null>(null)
-  const [enviando, setEnviando] = useState<'PUT' | 'PATCH' | null>(null)
+  const [enviando, setEnviando] = useState(false)
 
   const ehGuincho = ator === 'guinchos'
   const ehEntusiasta = ator === 'entusiastas'
@@ -66,43 +60,39 @@ export function AbaDados({ ator }: { ator: Ator }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ator])
 
-  async function aoSalvar(modo: 'PUT' | 'PATCH', evento?: FormEvent) {
-    evento?.preventDefault()
+  async function aoSalvar(evento: FormEvent) {
+    evento.preventDefault()
     setMensagem(null)
     setErrosCampos({})
 
-    // Espelhos de UX (a regra final é o backend).
-    if (modo === 'PUT' && !valores.nome.trim()) {
-      setMensagem('O nome é obrigatório para a substituição completa.')
-      return
-    }
-    if (modo === 'PUT' && !valores.telefone.trim()) {
-      setMensagem('O telefone é obrigatório para a substituição completa.')
-      return
-    }
-    if (ehGuincho && modo === 'PUT' && !valores.placa.trim()) {
-      setMensagem('A placa é obrigatória')
+    const nome = valores.nome.trim()
+    const telefone = valores.telefone.trim()
+    const placa = valores.placa.trim()
+    const erros: Record<string, string> = {}
+    if (!nome) erros.nome = 'Informe o nome.'
+    if (!telefone) erros.telefone = 'Informe o telefone.'
+    if (Object.keys(erros).length > 0) {
+      setErrosCampos(erros)
       return
     }
 
-    setEnviando(modo)
+    // Só o que mudou em relação ao perfil carregado.
+    const corpo: PerfilPatch = {}
+    if (nome !== perfil?.nome) corpo.nome = nome
+    if (telefone !== perfil?.telefone) corpo.telefone = telefone
+    if (ehGuincho && placa) {
+      ;(corpo as { placa?: string }).placa = placa
+    }
+    if (Object.keys(corpo).length === 0) {
+      toast('info', 'Nenhuma alteração para salvar.')
+      return
+    }
+
+    setEnviando(true)
     try {
-      let resposta: { data: string }
-      if (modo === 'PUT') {
-        const corpo: PerfilPut = { nome: valores.nome.trim(), telefone: valores.telefone.trim() } as PerfilPut
-        if (ehGuincho) {
-          ;(corpo as { placa: string }).placa = valores.placa.trim()
-        }
-        resposta = await substituirPerfil(ator, corpo)
-      } else {
-        const corpo: PerfilPatch = {}
-        if (valores.nome.trim()) corpo.nome = valores.nome.trim()
-        if (valores.telefone.trim()) corpo.telefone = valores.telefone.trim()
-        if (ehGuincho && valores.placa.trim()) {
-          ;(corpo as { placa?: string }).placa = valores.placa.trim()
-        }
-        resposta = await atualizarPerfilParcial(ator, corpo)
-      }
+      const resposta = await atualizarPerfilParcial(ator, corpo)
+      setPerfil((atual) => (atual ? { ...atual, nome, telefone } : atual))
+      if (ehGuincho) setValor('placa', '')
       toast('sucesso', resposta.data)
     } catch (erro) {
       const normalizado = extrairErro(erro)
@@ -112,7 +102,7 @@ export function AbaDados({ ator }: { ator: Ator }) {
         setMensagem(mensagemDoErro(erro))
       }
     } finally {
-      setEnviando(null)
+      setEnviando(false)
     }
   }
 
@@ -138,7 +128,7 @@ export function AbaDados({ ator }: { ator: Ator }) {
       )}
       <hr className="separador" />
 
-      <form className="form-grid" onSubmit={(e) => aoSalvar('PATCH', e)}>
+      <form className="form-grid" onSubmit={aoSalvar}>
         <CampoTexto
           id="nome"
           rotulo="Nome"
@@ -161,26 +151,18 @@ export function AbaDados({ ator }: { ator: Ator }) {
         {ehGuincho && (
           <CampoTexto
             id="placa"
-            rotulo="Placa do guincho (7 alfanuméricos)"
+            rotulo="Nova placa do guincho"
             maxLength={7}
             value={valores.placa}
             erro={errosCampos.placa}
-            ajuda="Vazio no PATCH = manter a atual."
+            ajuda="7 letras ou números. Deixe em branco para manter a placa atual."
             onChange={(e) => setValor('placa', apenasAlfanumericos(e.target.value, 7))}
           />
         )}
 
         <div className="campo-largo form-acoes">
-          <Botao type="submit" carregando={enviando === 'PATCH'}>
-            Salvar alterações (PATCH)
-          </Botao>
-          <Botao
-            variante="secundario"
-            carregando={enviando === 'PUT'}
-            onClick={(e) => void aoSalvar('PUT', undefined)}
-            title="Substituição completa: envia todos os campos (nome, telefone e, se aplicável, placa)"
-          >
-            Substituir tudo (PUT)
+          <Botao type="submit" carregando={enviando}>
+            Salvar alterações
           </Botao>
         </div>
       </form>

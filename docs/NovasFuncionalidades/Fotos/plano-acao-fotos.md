@@ -27,7 +27,7 @@ A expressão "sinal de escuta" indica o que a banca quer ver: uma mudança peque
 | Exibição | A capa vem na projeção da garagem (`fotoCapa`), sem uma chamada por carro. **Carrossel** em toda tela que exibe mais de 1 foto de uma galeria (carro, evento, clube). As evidências do serviço (foto inicial e finais) continuam em **seções separadas**, porque são de etapas diferentes. |
 | URLs nulas | ~~Uma task de hora em hora apaga as linhas com URL nula (herança da troca por posição) e renumera a ordem. A ordem das fotos já existentes é preenchida automaticamente na subida do backend.~~ **Removido em 04/12/2026** (decisão do usuário): com o banco recriado do zero e o código atual, que não gera foto nula nem sem ordem, a migração da ordem, a task de nulos e o normalizador foram apagados, junto com a migração de URLs antigas. |
 | Tipos aceitos | **jpeg, jpg e png**, no frontend e no backend (o backend já aceitava os três). |
-| Órfãos | **No escopo:** exclusão imediata do arquivo removido ou trocado (depois do commit) + **varredura diária** que apaga do storage o que não é referenciado há mais de 24h. |
+| Órfãos | **No escopo:** exclusão imediata do arquivo removido ou trocado (depois do commit) + **varredura periódica** (padrão: todo dia às 4h, horário configurável em `LIMPEZA_ORFAOS_CRON`) que apaga do storage o que não é referenciado e tem mais de 24h. |
 | Execução | **Sem atalhos.** Implementação em etapas, cada uma validada antes do commit (seção 6). |
 
 ---
@@ -190,13 +190,13 @@ Depois disso, remover `foto1`/`foto2` do [CarroController.java](../../../src/mai
   - rejeita `novo:i` fora do intervalo ou não utilizado;
   - a ordem persiste depois de recarregar a entidade;
   - a foto removida some do storage;
-  - a normalização apaga URLs nulas e renumera a ordem;
+  - ~~a normalização apaga URLs nulas e renumera a ordem~~ (removida em 04/12/2026, ver B2);
   - a varredura de órfãos respeita a janela de 24h.
 
 ### B7. Arquivos órfãos no storage — **M**
 - `FileStorageService.excluirPorUrl(url)`: extrai o caminho depois de `/uploads/`, apaga no S3 (`deleteObject`) ou no disco (`deleteIfExists`) e ignora URLs que não são do próprio storage. Nunca derruba a operação: falha só gera log.
 - **Exclusão imediata, depois do commit:** fotos removidas ou trocadas (B3), foto de perfil trocada e exclusão de carro, evento ou clube. Se a transação falhar, os uploads novos daquela operação é que são apagados.
-- **Varredura diária** (`ArquivosOrfaosTask`, desligável por `app.storage.limpeza-orfaos.habilitada`): lista o storage, junta todas as URLs referenciadas no banco (carro, evento, clube, perfil e as fotos de serviço) e apaga o que não é referenciado **e tem mais de 24h**, uma folga para uploads em andamento. Cobre os órfãos que já existem e os de falhas inesperadas.
+- **Varredura periódica** (`ArquivosOrfaosTask`, desligável por `app.storage.limpeza-orfaos.habilitada`; horário em `LIMPEZA_ORFAOS_CRON`, padrão todo dia às 4h): lista o storage, junta todas as URLs referenciadas no banco (carro, evento, clube, perfil e as fotos de serviço) e apaga o que não é referenciado **e tem mais que a idade mínima** (`LIMPEZA_ORFAOS_IDADE_MINIMA_HORAS`, padrão 24h), uma folga para uploads em andamento. Cobre os órfãos que já existem e os de falhas inesperadas. Detalhes na seção 11.
 
 ### B8. Erros da foto de perfil — **P**
 - Os 4 endpoints `/foto-perfil` têm um try/catch que transforma "formato inválido" (415) e "nome inválido" (400) em 404/500. O try/catch sai e o tratamento global passa a responder.
@@ -283,9 +283,11 @@ Sem atalhos. Cada etapa altera o backend e a tela correspondente ao mesmo tempo,
 | 1 | **B1 + B2 + B5 + B8**, exclusão de arquivo (base do B7), **F0** | Limite 5 centralizado, ordem persistida, task de nulos, tamanhos coerentes e compressão no navegador | Concluída (e9b9867) |
 | 2 | **B3 + B4** para carro, **F1 + F2**, garagem do **F4** | Carro com editor de fotos independente e capa na garagem | Concluída (efb8a1e) |
 | 3 | **B3** para evento e clube, **F3**, carrosséis do **F4** | Evento e clube no mesmo modelo | Concluída (a44e6ab) |
-| 4 | **F5** | Câmera e compressão nas fotos de serviço e de perfil; a foto de perfil anterior é apagada | Concluída (com confirmação das fotos do serviço e proxy reverso para o celular) |
-| 5 | Varredura do **B7** | Órfãos antigos e de falhas removidos diariamente | Concluída (horário em `LIMPEZA_ORFAOS_CRON`) |
-| 6 | **F6** | Nenhuma linguagem técnica na interface | Pendente |
+| 4 | **F5** | Câmera e compressão nas fotos de serviço e de perfil; a foto de perfil anterior é apagada | Concluída (7c44dfa, com confirmação das fotos do serviço e proxy reverso para o celular) |
+| 5 | Varredura do **B7** | Órfãos antigos e de falhas removidos no horário configurado | Concluída (d15e241, horário em `LIMPEZA_ORFAOS_CRON`; legado de fotos removido no mesmo commit) |
+| 6 | **F6** | Nenhuma linguagem técnica na interface | Concluída (ver seção 11.6) |
+
+O registro do que ficou na versão final, etapa por etapa, está na **seção 11**.
 
 ---
 
@@ -307,7 +309,7 @@ Sem atalhos. Cada etapa altera o backend e a tela correspondente ao mesmo tempo,
 - **Recorte e edição de imagem** (crop, rotação manual): fora do escopo.
 - **Formatos novos** (HEIC, WEBP) no backend: desnecessários com a compressão para JPEG no navegador.
 - **Foto inicial imutável** do serviço: regra mantida (422). O F5 muda apenas a forma de capturar a foto.
-- **Migração:** não há script manual. O `ddl-auto: update` cria a coluna de ordem e a normalização da subida (B2) preenche a ordem das fotos existentes antes do uso.
+- **Migração:** não há. O `ddl-auto: update` cria a coluna de ordem, e o banco foi recriado do zero em 04/12/2026 (seção 11.5), então não existem fotos antigas para converter. As migrações automáticas que existiram nas etapas 1 a 4 foram removidas.
 
 ---
 
@@ -329,7 +331,7 @@ Sem atalhos. Cada etapa altera o backend e a tela correspondente ao mesmo tempo,
 - [x] A garagem mostra a capa sem uma chamada de detalhe por carro.
 - [x] O detalhe do evento (público e do organizador) usa o carrossel.
 - [x] As fotos inicial e final do serviço e a foto de perfil oferecem a câmera no celular.
-- [ ] Nenhuma tela do projeto mostra "PATCH", "PUT", "slot", "foto1/foto2", "backend" ou códigos HTTP para o usuário.
+- [x] Nenhuma tela do projeto mostra "PATCH", "PUT", "slot", "foto1/foto2", "backend" ou códigos HTTP para o usuário.
 - [x] Carro, evento e clube têm o botão "Editar fotos" separado dos dados, e dá para trocar só a foto de uma posição.
 - [x] A foto de perfil continua sendo 1 para todos os tipos de usuário.
 - [x] ~~A task de hora em hora apaga URLs nulas e renumera a ordem.~~ Removida em 04/12/2026 (ver B2).
@@ -354,3 +356,132 @@ Sem atalhos. Cada etapa altera o backend e a tela correspondente ao mesmo tempo,
   - cookies marcados como `Secure` só trafegam em HTTPS. Com HTTP pelo IP, conferir se o login continua funcionando;
   - as fotos no Docker são servidas por `STORAGE_S3_URL_BASE` (`http://localhost:9000/...`), endereço que o celular não alcança. Para ver as fotos no celular, ajustar essa URL para o IP da máquina ou para o túnel.
   - *Atualização de 04/12/2026:* resolvido pelo proxy reverso. As fotos passaram a ter URL relativa (`/carshub-uploads/...`), e `STORAGE_S3_URL_BASE` vazio já significa `/{bucket}`, dentro ou fora do Docker (ver [HTTPS.md](../HTTPS/HTTPS.md)).
+
+---
+
+## 11. Registro final da implementação (o que ficou na versão final)
+
+> Esta seção substitui o antigo `contexto.md`, que foi apagado. Registra só o que **permaneceu** no código. O que foi feito e depois removido aparece apenas como nota, para explicar a decisão.
+
+### 11.1 Commits
+
+| Etapa | Commit | Conteúdo |
+|---|---|---|
+| 0 e 1 | e9b9867 | Plano atualizado; limite de 5 centralizado, ordem persistida, limites de tamanho, exclusão de arquivos, erros da foto de perfil e compressão no navegador. |
+| 2 | efb8a1e | Carro com editor de fotos independente, capa na garagem e fim da linguagem de API no formulário. |
+| 3 | a44e6ab | Evento e clube no mesmo modelo, carrossel no detalhe do evento, datas comparando data e hora. |
+| — | ad4bcb6 | Frontend no Docker (nginx na porta 5173) e documentos reorganizados em `docs/NovasFuncionalidades/`. |
+| 4 | 7c44dfa | Câmera no serviço e no perfil, confirmação das fotos do serviço, proxy reverso para o celular, mensagens com nome de botão, `HTTPS.md` e `Comunicacao-tempo-real.md`. |
+| 5 | d15e241 | Varredura de órfãos com horário configurável, remoção de todo o legado de fotos e datas do evento no padrão brasileiro. |
+| — | c318ddb | As fotos de `uploads/` deixam de ser versionadas (`uploads/` no `.gitignore`). |
+| 6 | (este commit) | Linguagem de usuário no restante do frontend; este registro final. |
+
+### 11.2 Contratos (referência rápida)
+
+```
+POST /colecionador/carros            multipart: dados(JSON) + arquivos[] (ordem = ordem das fotos; 1ª = capa)
+PATCH /colecionador/carros/{id}      JSON (só os campos alterados)    — não mexe em fotos
+PUT  /colecionador/carros/{id}       JSON (todos os dados)            — não mexe em fotos
+PUT  /colecionador/carros/{id}/fotos multipart: dados={"fotos":["<url atual>","novo:0",...]} + arquivos[]
+(idem /organizadores/eventos/{id}[/fotos]; /clubes/{id} é PUT JSON e /clubes/{id}/fotos é só do administrador)
+GET  /colecionador/carros            página com fotoCapa (fotosCarro vem vazia na listagem)
+Limites: 5 fotos (422), 20MB por foto / 100MB na soma (413), dados 1MB (413), requisição 101MB.
+```
+
+### 11.3 Backend: peças principais
+
+- **`services/file/ValidadorFotos`** (lugar único das regras): `maximo` vem de `app.fotos.maximo`; `validarQuantidade` (422, "É permitido enviar no máximo N fotos."); `validarTamanhoDasFotos` e `validarTamanhoDosDados` (413).
+- **`config/LimiteTamanhoMultipartInterceptor`** (todo multipart: cada foto, soma das fotos e parte `dados`) e **`config/LimiteCorpoRequisicaoFilter`** (corpo não multipart acima de 1MB → 413, depois da cadeia de segurança para levar os cabeçalhos de CORS). `TamanhoExcedidoException` e o `GlobalException` diferenciam as mensagens de 413.
+- **Ordem:** `@OrderColumn` em `Carro.fotosCarro` (`ordemFoto_Carro`), `Evento.urlFotoEvento` (`ordemFoto_Evento`) e `Clube.fotosClube` (`ordemFoto_Clube`). A capa é a posição 0.
+- **`services/file/MontadorListaFotos`:** valida a lista pedida inteira antes de gravar (URL de fora da entidade, item vazio ou repetido, `novo:N` inválido ou não usado, total acima do limite → 422), grava os arquivos novos, monta a lista final e agenda a exclusão das fotos que saíram.
+- **DTO `ListaFotosDTO(@NotNull List<String> fotos)`** e os 3 endpoints `…/{id}/fotos`. PUT e PATCH de dados em JSON. Os campos `urlFotoCarro`, `urlFotoEvento`, `fotosClube`, `foto1`, `foto2` e `aplicarFotoNoSlot` foram removidos.
+- **Capa:** `fotoCapa` em `CarroGaragemProjecaoDTO` e `CarroRespostaDTO` (subconsulta com `INDEX(f) = 0`); `CarroRepository.buscarCapasDosCarros`, usado pelo clube.
+- **Sanitizador:** `SanitizadorJsonDeserializer` isenta os campos `fotos*`, porque as URLs precisam chegar intactas para a comparação.
+- **`FileStorageService`:**
+  - `excluirPorUrl`, `excluirDepoisDoCommit` (`afterCommit`) e `excluirSeTransacaoFalhar` (rollback). Nunca lançam exceção;
+  - `salvarFotoPerfil` é transacional e apaga a foto anterior depois do commit; os 4 endpoints `/foto-perfil` perderam o try/catch;
+  - `caminhoRelativoDaUrl` é **estrito**: só aceita o formato relativo (S3: `baseUrlS3() + "/uploads/..."`; disco: `/uploads/...`). URL com host e porta do storage não é aceita;
+  - `baseUrlS3()`: `STORAGE_S3_URL_BASE` vazio = `"/" + bucket` (por exemplo `/carshub-uploads`), dentro ou fora do Docker. Uma base informada (por exemplo uma CDN) é respeitada, sem barra no fim;
+  - `listarArquivos(subpasta)` (S3 `ListObjectsV2` paginado ou `Files.walk` no disco) e `excluirCaminho(caminhoRelativo)`, usados pela varredura.
+- **Exclusão de entidade:** `removerCarro`, `excluirEvento` e `excluirClube` apagam as fotos depois do commit.
+- **Mensagens com rota** (7c44dfa): as mensagens do backend que recomendavam uma rota passaram a citar o botão da tela, sem verbo HTTP. Localização do mecânico e do guincho: "Perfil > Localização (botão \"Salvar localização\")", "Usar meu GPS" e "Buscar". Cadastro: "Continuar" e "Confirmar". As demais mensagens do backend não mudaram (decisão do usuário).
+
+### 11.4 Varredura de arquivos órfãos (etapa 5)
+
+- **`tasks/ArquivosOrfaosTask`:** `@Scheduled(cron = "${app.storage.limpeza-orfaos.cron}")`; não faz nada se `habilitada` for `false`; registra "Varredura de arquivos órfãos concluída: X arquivo(s) analisado(s), Y removido(s), Z falha(s)."; se o storage ou o banco falharem, registra que nada foi apagado.
+- **`services/file/VarreduraArquivosOrfaos`:** lista o storage **primeiro** e só depois lê as referências do banco (uma URL salva nesse meio tempo ainda protege o arquivo). Apaga só o que não é referenciado **e** é mais velho que a idade mínima. Cada exclusão é independente.
+- **`services/file/ColunasDeFoto`:** as 10 colunas de foto do banco (listas de carro, evento e clube, foto de perfil e as 6 evidências de serviço). **Uma coluna nova de foto precisa entrar aqui**, senão a varredura apagaria os arquivos dela.
+- **Variáveis** (`.env`, `.env.example`, `application.yaml`; o yaml de teste tem os mesmos valores):
+
+| Variável | Padrão | Significado |
+|---|---|---|
+| `LIMPEZA_ORFAOS_HABILITADA` | `true` | Liga ou desliga a varredura |
+| `LIMPEZA_ORFAOS_CRON` | `0 0 4 * * *` | Horário, em cron de 6 campos (segundo minuto hora dia mês dia-da-semana). Ex.: `0 */2 * * * *` = a cada 2 minutos |
+| `LIMPEZA_ORFAOS_IDADE_MINIMA_HORAS` | `24` | Arquivos mais novos que isso nunca são apagados |
+
+- O `.env` só é lido quando o container é **criado**. Depois de mudar uma variável: `docker compose up -d --force-recreate --wait backend` (o `restart` mantém as variáveis antigas).
+- Validado no Docker com o S3 (RustFS): com um órfão de teste no bucket, a varredura analisou 9 arquivos, removeu o órfão e manteve as 8 fotos referenciadas.
+
+### 11.5 Remoção do legado e banco recriado (04/12/2026)
+
+- **Decisão do usuário:** apagar tudo o que existia só por causa do formato antigo. Saíram `config/MigracaoUrlFotos` (URLs absolutas → relativas), `config/MigracaoOrdemFotos`, `tasks/FotosNulasTask` e `services/file/NormalizadorOrdemFotos`, com os testes correspondentes. O código atual não gera foto nula nem sem ordem.
+- **Banco, bucket e `uploads/` zerados:** o banco `carshub` foi apagado e recriado pelo backend, e o script [db/servico-localizacao-espacial.sql](../../../db/servico-localizacao-espacial.sql) foi reaplicado (CHECKs, colunas POINT geradas e índices SPATIAL; o `VerificadorLocalizacaoEspacial` confirma na subida). O bucket e a pasta `uploads/` foram esvaziados.
+- **`uploads/` fora do Git** (c318ddb): a pasta está no `.gitignore` e as fotos antigas saíram do repositório (continuam no disco de quem já tinha).
+
+### 11.6 Frontend: peças principais
+
+- **`utils/fotos.ts`:** `MAX_FOTOS`, `MAX_BYTES_POR_FOTO`, `MAX_BYTES_TOTAL_FOTOS`, `ACEITAR_IMAGENS`, `AJUDA_FOTOS`, `AJUDA_FOTO_UNICA`, `ehTelaDeToque`, `temMouse`, `validarImagemLocal`, `prepararFoto` (valida o original → comprime → valida o comprimido) e `validarTotalDasFotos`.
+- **`utils/comprimirImagem.ts`:** no máximo 1920px, JPEG 0,85, orientação EXIF aplicada, fundo branco e nome `.jpg`; mantém a original se a comprimida ficar maior.
+- **`components/EditorFotos.tsx`:** área de soltar, Ctrl+V, "Escolher da galeria", "Tirar foto", lote parcial com aviso, reordenação (arrastar e ◀ ▶), "★ Definir como capa", "Trocar", ×, selos "Capa" e "Nova", contador n/5 e "Preparando fotos…". Usado na criação e no modal "Editar fotos" de carro, evento e clube.
+- **`components/ProgressoEnvio.tsx`** e a prop `largo` do `Modal`.
+- **Exibição:** garagem com `fotoCapa`; carrossel em CarroDetalhe, ClubeDetalhe, CatalogoDetalhe e EventoDetalhe.
+- **Fotos únicas (etapa 4):**
+  - `components/BotoesFotoUnica.tsx`: em tela de toque, "Tirar foto" ou "Tirar selfie" (câmera) + "Galeria"; no computador, um botão só;
+  - `components/servicos/EnvioFotoEvidencia.tsx`: a foto do serviço aparece em pré-visualização com "Confirmar foto" e "Cancelar", e só é enviada (e fica imutável) depois de confirmada. Usado pela foto inicial e pelas finais, que ficam lado a lado;
+  - perfil (`AbaFoto` via `UploadImagens` no modo único) com "Tirar selfie".
+- **Serviço finalizado nas duas telas:** `SecaoConclusao` consulta o serviço a cada 5 s, em silêncio, até o outro lado confirmar. A atualização em tempo real do restante do serviço foi planejada à parte (ver 11.8).
+- **Meus serviços (colecionador):** "Aceitar proposta" e "Rejeitar proposta" no card, com "Ver detalhe" à direita.
+- **Datas do evento no padrão brasileiro** (d15e241): o campo nativo `datetime-local` segue o idioma do navegador, não o `lang="pt-BR"` da página. Os campos de início e término viraram texto com máscara `dd/mm/aaaa hh:mm` (`mascaraDataHora`, `dataHoraBrasileiraParaIso`, `isoParaDataHoraBrasileira` e `agoraIsoMinutos` em `utils/validacoes.ts`). Data inválida mostra "Data/hora inválida. Use o formato dd/mm/aaaa hh:mm, por exemplo 25/12/2026 14:30.".
+- **Linguagem de usuário (etapa 6)** — textos alterados:
+
+| Tela | Antes | Agora |
+|---|---|---|
+| Perfil > Dados (`AbaDados`) | "Salvar alterações (PATCH)", "Substituir tudo (PUT)", "Vazio no PATCH = manter a atual." | Um único **"Salvar alterações"** que envia só o que mudou ("Nenhuma alteração para salvar." quando nada mudou); erros "Informe o nome." e "Informe o telefone."; campo "Nova placa do guincho" com a ajuda "7 letras ou números. Deixe em branco para manter a placa atual." |
+| `api/perfis.ts` | `substituirPerfil` (PUT) | Removida, sem uso |
+| Status do serviço (`utils/enums.ts`) | "Em andamento (PENDENTE)", "Prestador no local (CHEGOU)" | PENDENTE = "Em andamento", CHEGOU = "Prestador no local" |
+| ServicoDetalhe e ServicoDetalhePrestador | "notaMatch (informacional)", "notaMatch (0..100)" | **"Nota do match (de 0 a 100)"** — a nota continua visível (decisão do usuário) |
+| ServicoDetalhe | "Em PENDENTE… (a regra final é do backend)"; toasts com "(PENDENTE)" e "(SOLICITADO)" | "Depois que a proposta é aceita, o cancelamento só fica disponível 2 horas após o aceite."; toasts "Proposta aceita! O prestador está a caminho." e "Proposta rejeitada. A sua solicitação voltou a ficar disponível para outros prestadores." |
+| Avaliação (`SecaoAvaliacao`) | "Sua nota (1..5)", "Comentário (opcional, máx 500)" | "Sua nota (de 1 a 5 estrelas)" e "Comentário (opcional, até 500 caracteres)" |
+| EventoDetalhe e EventosOrganizador | "Qualquer um dos 5 valores… sem validação de transição… task automática…", "o backend bloqueará com 409" | "Você pode escolher qualquer status, a qualquer momento. Eventos ativos cuja data de término já passou são marcados como concluídos automaticamente."; confirmação e erro citam o status "Cancelado" |
+| NovoServico | "geocodificação bloqueante… o backend usa…" | Ajuda de localização reescrita em linguagem de usuário |
+| `utils/erros.ts` | "Verifique se o backend está no ar…" | "Verifique a sua conexão com a internet e tente novamente." |
+
+  A busca final em texto visível (`PATCH|PUT|backend|slot|foto1|@Future|409|422|geocodifica|máx|≥|\.\.[0-9]`) não encontrou mais nenhum termo técnico. O `BadgeNotaMatch` não mudou.
+
+### 11.7 Proxy reverso e acesso pelo celular
+
+- **nginx do frontend** (`Frontend/nginx.conf`, porta 5173) repassa `/api/` ao backend, `/carshub-uploads/uploads/` ao RustFS e `/uploads/` ao backend, com `Host` e `X-Forwarded-*` originais (mesma origem, sem CORS; IP real para o limite de requisições e a auditoria) e `client_max_body_size 101m`. O **Vite** (`vite.config.ts`) faz o mesmo em `npm run dev`.
+- O frontend chama a API por caminho relativo (`API_BASE = '/api/carshub'`), e as fotos têm URL relativa. Assim o celular, na mesma rede, abre `http://<IP do computador>:5173` (o `iniciar.ps1` mostra o endereço; liberar a porta 5173 no firewall).
+- O GPS do navegador exige HTTPS, então no celular só funciona com HTTPS ou túnel. O que falta para o HTTPS completo está em [HTTPS.md](../HTTPS/HTTPS.md).
+
+### 11.8 Documentos criados nesta fase
+
+- [HTTPS.md](../HTTPS/HTTPS.md): o que o proxy reverso já resolve e o que falta para o HTTPS completo (base para planejar em outra sessão).
+- [Comunicacao-tempo-real.md](../Comunicacao/Comunicacao-tempo-real.md): como atualizar a tela do outro usuário quando o serviço muda de estado. SSE é a opção preferida e polling a alternativa; regra "avisar, não enviar o dado" e como não apagar o que o usuário está digitando. Planejamento em outra sessão, depois da mudança de autenticação.
+
+### 11.9 Testes
+
+- **`FotosBaseIntegrationTest`:** 413 da soma das fotos (sem gravar arquivo), da parte `dados` e do JSON comum; fotos abaixo do limite aceitas; exclusão do carro apagando os arquivos; perfil com formato inválido (415); troca da foto de perfil apagando a anterior; URLs gravadas no formato relativo.
+- **`FotosCarroIntegrationTest`:** ordem e capa; reordenar; trocar só uma posição; remover e misturar; lista vazia; 5 aceitas e 6 recusadas; URL de fora; contrato inválido; 403; PATCH não mexe nas fotos; capa na garagem; envios barrados sem gravar arquivo.
+- **`FotosEventoIntegrationTest`** e **`ClubeIntegrationTest`:** o mesmo modelo para evento e clube (no clube, só o administrador).
+- **`ArquivosOrfaosIntegrationTest`:** apaga o órfão antigo e mantém o recente e o referenciado; subpastas e idempotência; task desligada não faz nada; só o formato relativo protege o arquivo; `caminhoRelativoDaUrl` estrito.
+- **`BaseUrlS3Test`** (unitário): base vazia = `/{bucket}`; formato antigo recusado; base informada respeitada.
+- **`EventoInscricaoIntegrationTest`:** datas relativas (hoje + 1 ano), porque datas fixas quebravam quando o dia passava.
+- Última execução completa: **185 testes, 0 falhas** (antes de o banco ser recriado). Os testes usam o MySQL do Docker (porta 3307) e gravam no mesmo banco `carshub` usado nos testes manuais.
+
+### 11.10 Ambiente e processo
+
+- **Backend:** Spring Boot 4.1.1 (Hibernate 7), Java 21. JDK em `/c/Users/Eduardo Perdersoli/.jdks/azul-21.0.12.1` (o `JAVA_HOME` do sistema não está definido). Testes: `./mvnw -q test`, com o Docker ligado.
+- **Docker:** `carshub-db` (MySQL na 3307), `carshub-backend`, `carshub-frontend` (nginx na 5173) e `carshub-rustfs` (S3: API na 9000, console na 9001).
+- **Variáveis de fotos** (`.env` e `.env.example`; o yaml não tem valor padrão): `FOTOS_MAXIMO=5`, `UPLOAD_MAX_FOTO=20MB`, `UPLOAD_MAX_TOTAL_FOTOS=100MB`, `LIMITE_DADOS_REQUISICAO=1MB`, `UPLOAD_MAX_REQUISICAO=101MB`, `STORAGE_S3_URL_BASE` (vazio = `/{bucket}`) e as `LIMPEZA_ORFAOS_*` (11.4).
+- **Processo:** cada etapa foi validada pelo usuário antes do commit; antes de cada commit, rebuild dos containers afetados (`docker compose up -d --build --wait <serviço>`), sem commitar se o build falhar. Nunca commitar o `.env` nem as imagens de `uploads/`.

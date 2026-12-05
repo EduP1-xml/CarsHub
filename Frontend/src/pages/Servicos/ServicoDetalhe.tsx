@@ -258,7 +258,7 @@ export function ServicoDetalhe() {
                 <dd>
                   <strong>{formatarMoeda(s.valorProposto)}</strong>
                 </dd>
-                <dt>notaMatch (0..100)</dt>
+                <dt>Nota do match (de 0 a 100)</dt>
                 <dd>
                   <BadgeNotaMatch notaMatch={s.notaMatch} />
                 </dd>
@@ -276,7 +276,7 @@ export function ServicoDetalhe() {
                   variante="sucesso"
                   carregando={acaoEmAndamento === 'aceitar'}
                   onClick={() =>
-                    void executar('aceitar', () => aceitarProposta(prefixoTipado, idServico), 'Proposta aceita! O prestador está a caminho (PENDENTE).')
+                    void executar('aceitar', () => aceitarProposta(prefixoTipado, idServico), 'Proposta aceita! O prestador está a caminho.')
                   }
                 >
                   Aceitar proposta
@@ -288,7 +288,7 @@ export function ServicoDetalhe() {
                     void executar(
                       'rejeitar',
                       () => rejeitarProposta(prefixoTipado, idServico),
-                      'Proposta rejeitada. O chamado voltou para a rede (SOLICITADO).',
+                      'Proposta rejeitada. A sua solicitação voltou a ficar disponível para outros prestadores.',
                     )
                   }
                 >
@@ -393,7 +393,7 @@ export function ServicoDetalhe() {
               </Botao>
               {s.status === 'PENDENTE' && minutosRestantes > 0 && (
                 <p className="abreviado">
-                  Em PENDENTE o cancelamento só fica disponível 2 horas após o aceite (a regra final é do backend).
+                  Depois que a proposta é aceita, o cancelamento só fica disponível 2 horas após o aceite.
                 </p>
               )}
             </div>

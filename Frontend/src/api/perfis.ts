@@ -3,24 +3,14 @@ import { api } from './client'
 import type {
   LatitudeLongitudeDTO,
   PerfilEntusiastaPatchDTO,
-  PerfilEntusiastaPutDTO,
   PerfilGuinchoPatchDTO,
-  PerfilGuinchoPutDTO,
   PerfilMecanicoPatchDTO,
-  PerfilMecanicoPutDTO,
   PerfilOrganizadorEventoPatchDTO,
-  PerfilOrganizadorEventoPutDTO,
   PerfilUsuarioDTO,
 } from '../types/api'
 import type { AlteracaoSenhaDTO } from '../types/api'
 
 export type Ator = 'entusiastas' | 'organizadores' | 'mecanicos' | 'guinchos'
-
-export type PerfilPut =
-  | PerfilEntusiastaPutDTO
-  | PerfilOrganizadorEventoPutDTO
-  | PerfilMecanicoPutDTO
-  | PerfilGuinchoPutDTO
 
 export type PerfilPatch =
   | PerfilEntusiastaPatchDTO
@@ -31,11 +21,6 @@ export type PerfilPatch =
 /** GET /{ator}/perfil — PerfilUsuarioDTO (nome, telefone, login, urlFotoPerfil + notas do entusiasta). */
 export function buscarPerfil(ator: Ator) {
   return api.get<PerfilUsuarioDTO>(`/${ator}/perfil`)
-}
-
-/** PUT /{ator}/perfil — substituição completa (200). */
-export function substituirPerfil(ator: Ator, dados: PerfilPut) {
-  return api.put<string>(`/${ator}/perfil`, dados)
 }
 
 /** PATCH /{ator}/perfil — atualização parcial (campos vazios/nulos = "não alterar"). */

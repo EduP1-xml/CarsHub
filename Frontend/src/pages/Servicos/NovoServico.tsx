@@ -234,9 +234,9 @@ export function NovoServico({ tipo }: NovoServicoProps) {
 
           <h2>Localização da ocorrência</h2>
           <div className="help-bloco">
-            Prioridade: <strong>GPS</strong> (latitude + longitude juntas) &gt; <strong>endereço digitado</strong>{' '}
-            (geocodificação bloqueante) &gt; <strong>localização do perfil</strong>. A localização usada ATUALIZA a
-            do seu perfil. Se nada for informado, o backend usa a localização do seu perfil.
+            Informe onde o carro está: use o <strong>GPS</strong> (latitude e longitude) ou digite o{' '}
+            <strong>endereço</strong>. Se os dois forem informados, vale o GPS. Se nada for informado, usamos a{' '}
+            <strong>localização salva no seu perfil</strong>. A localização usada também passa a ser a do seu perfil.
           </div>
           {usandoPerfil && (
             <Alerta tipo="info">

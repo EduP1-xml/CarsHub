@@ -43,7 +43,7 @@ export function EventosOrganizador() {
       setMensagem(mensagemDoErro(erroEx))
       if (normalizado.status === 409) {
         setMensagem(
-          `${mensagemDoErro(erroEx)} Se o evento já tem inscrições, cancele-as ou use o status CANCELADO em vez de excluir.`,
+          `${mensagemDoErro(erroEx)} Se o evento já tem inscrições, cancele-as ou mude o status para "Cancelado" em vez de excluir.`,
         )
       }
       setExcluindo(null)
@@ -124,8 +124,8 @@ export function EventosOrganizador() {
         aoFechar={() => setExcluindo(null)}
       >
         <p>
-          Excluir o evento <strong>{excluindo?.nome}</strong>? Se ele já tiver inscrições, o backend bloqueará com 409 —
-          nesse caso, cancele as inscrições ou use o status CANCELADO.
+          Excluir o evento <strong>{excluindo?.nome}</strong>? Um evento com inscrições não pode ser excluído —
+          nesse caso, cancele as inscrições ou mude o status para "Cancelado".
         </p>
       </Modal>
     </div>

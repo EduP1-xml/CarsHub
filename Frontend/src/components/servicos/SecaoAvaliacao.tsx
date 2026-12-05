@@ -51,12 +51,12 @@ export function SecaoAvaliacao({ servico, lado, rotuloAlvo, aoEnviar, enviando, 
       ) : minhaFoto ? (
         <div className="form-grid">
           <div className="campo-largo">
-            <span className="campo-rotulo">Sua nota (1..5)</span>
+            <span className="campo-rotulo">Sua nota (de 1 a 5 estrelas)</span>
             <Estrelas nota={nota} aoEscolher={setNota} rotulo="Escolha a nota" />
           </div>
           <CampoArea
             id="comentario"
-            rotulo={`Comentário (opcional, máx 500)`}
+            rotulo="Comentário (opcional, até 500 caracteres)"
             maxLength={500}
             rows={3}
             value={comentario}

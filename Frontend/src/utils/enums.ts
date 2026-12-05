@@ -44,8 +44,8 @@ export const LABEL_TIPO_SERVICO: Record<TipoServico, string> = {
 export const LABEL_STATUS_SERVICO: Record<StatusServico, string> = {
   SOLICITADO: 'Solicitado',
   PROPOSTA: 'Proposta recebida',
-  PENDENTE: 'Em andamento (PENDENTE)',
-  CHEGOU: 'Prestador no local (CHEGOU)',
+  PENDENTE: 'Em andamento',
+  CHEGOU: 'Prestador no local',
   FINALIZADO: 'Finalizado',
 }
 

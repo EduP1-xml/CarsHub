@@ -77,7 +77,7 @@ export function EventoDetalhe() {
       const normalizado = extrairErro(e)
       if (normalizado.status === 409) {
         setMensagem(
-          `${mensagemDoErro(e)} Se o evento já tem inscrições, cancele-as ou use o status CANCELADO em vez de excluir.`,
+          `${mensagemDoErro(e)} Se o evento já tem inscrições, cancele-as ou mude o status para "Cancelado" em vez de excluir.`,
         )
       } else {
         setMensagem(mensagemDoErro(e))
@@ -173,8 +173,8 @@ export function EventoDetalhe() {
       <div className="detalhe-secao">
         <h2>Status do evento</h2>
         <div className="help-bloco">
-          Qualquer um dos 5 valores pode ser aplicado (sem validação de transição). Uma task automática conclui
-          eventos ATIVO com data de fim no passado (a cada 30 min).
+          Você pode escolher qualquer status, a qualquer momento. Eventos ativos cuja data de término já passou são
+          marcados como concluídos automaticamente.
         </div>
         <CampoSelect
           id="novoStatus"
@@ -196,8 +196,8 @@ export function EventoDetalhe() {
         aoFechar={() => setConfirmandoExclusao(false)}
       >
         <p>
-          Excluir o evento <strong>{evento.nome}</strong>? Se ele já tiver inscrições, o backend bloqueará com 409 —
-          nesse caso, cancele as inscrições ou use o status CANCELADO.
+          Excluir o evento <strong>{evento.nome}</strong>? Um evento com inscrições não pode ser excluído —
+          nesse caso, cancele as inscrições ou mude o status para "Cancelado".
         </p>
       </Modal>
     </div>

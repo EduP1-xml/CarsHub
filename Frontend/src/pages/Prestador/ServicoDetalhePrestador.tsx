@@ -141,7 +141,7 @@ export function ServicoDetalhePrestador({ prefixo }: { prefixo: PrefixoChamado }
               </dd>
             </>
           )}
-          <dt>notaMatch (informacional)</dt>
+          <dt>Nota do match (de 0 a 100)</dt>
           <dd>
             <BadgeNotaMatch notaMatch={s.notaMatch} />
           </dd>
