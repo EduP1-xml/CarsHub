@@ -5,6 +5,7 @@ import carshub.com.br.backend.models.dtos.servicos.EnderecoOcorrenciaDTO;
 import carshub.com.br.backend.models.entities.Carro;
 import carshub.com.br.backend.models.entities.Entusiasta;
 import carshub.com.br.backend.models.entities.OrganizadorEvento;
+import carshub.com.br.backend.models.enums.carros.Modelo;
 import carshub.com.br.backend.models.enums.carros.TipoCarroceria;
 import carshub.com.br.backend.models.enums.tiposUsuarios.TipoUsuario;
 import carshub.com.br.backend.testsupport.FabricaDeDados;
@@ -49,10 +50,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * Clubes ponta a ponta: criacao (fotos 0-5), membros, vinculo de carros,
  * desvinculo automatico, administracao e as abas Membros/Carros/Eventos.
- * Banco MySQL real: os dados PERMANECEM no banco (nomes/marcas com sufixo unico).
+ * Banco MySQL real: os dados PERMANECEM no banco (nomes com sufixo unico; cada
+ * cenario cria os proprios usuarios, carros, clubes e eventos).
  *
- * Clube padrao ("Fuscas"): marca {Marca<sufixo>}, modelo {Fusca}, carroceria {SEDA},
- * ano 1960-1985. A marca unica isola o cenario dos dados de execucoes anteriores.
+ * Clube padrao ("Fuscas"): marca {VOLKSWAGEN}, modelo {VOLKSWAGEN_FUSCA},
+ * carroceria {SEDA}, ano 1960-1985.
  */
 class ClubeIntegrationTest extends TesteIntegracaoBase {
 
@@ -61,13 +63,11 @@ class ClubeIntegrationTest extends TesteIntegracaoBase {
     private static final String BASE_EVENTOS = "/api/carshub/organizadores/eventos";
 
     private String sufixo;
-    private String marca;
     private Entusiasta admin;
 
     @BeforeEach
     void preparar() {
         sufixo = sufixoUnico();
-        marca = "Marca" + sufixo;
         admin = criarColecionador(repositorioEntusiasta, emailUnico("cluadm"), cpfUnico());
         Mockito.when(servicoGeocodificacao.geocodificarEndereco(anyString()))
                 .thenReturn(new LocalizacaoGeocodificadaDTO(-23.5505, -46.6333, "Rua A, 1 - Centro",
@@ -80,8 +80,8 @@ class ClubeIntegrationTest extends TesteIntegracaoBase {
 
     private String filtroFuscas() {
         return """
-                {"marcas":["%s"],"modelos":["Fusca"],"carrocerias":["SEDA"],"anoMin":1960,"anoMax":1985}
-                """.formatted(marca).trim();
+                {"marcas":["VOLKSWAGEN"],"modelos":["VOLKSWAGEN_FUSCA"],"carrocerias":["SEDA"],"anoMin":1960,"anoMax":1985}
+                """.trim();
     }
 
     private String corpoClube(String nome, String filtro) {
@@ -111,9 +111,9 @@ class ClubeIntegrationTest extends TesteIntegracaoBase {
         return criarClube(admin, "Fuscas " + sufixo, filtroFuscas());
     }
 
-    private Carro criarCarroDe(Entusiasta dono, String modelo, TipoCarroceria carroceria, int ano) {
+    private Carro criarCarroDe(Entusiasta dono, Modelo modelo, TipoCarroceria carroceria, int ano) {
         Carro carro = criarCarro(repositorioCarro, dono.getColecionador(), placaUnico());
-        carro.setMarca(marca);
+        carro.setMarca(modelo.getMarca());
         carro.setModelo(modelo);
         carro.setCarroceria(carroceria);
         carro.setAno(ano);
@@ -174,7 +174,7 @@ class ClubeIntegrationTest extends TesteIntegracaoBase {
         assertThat(clube.get("souMembro").asBoolean()).isTrue();
         assertThat(clube.get("quantidadeMembros").asLong()).isEqualTo(1);
         assertThat(clube.get("fotosClube").size()).isZero();
-        assertThat(clube.get("filtro").get("modelos").get(0).asText()).isEqualTo("Fusca");
+        assertThat(clube.get("filtro").get("modelos").get(0).asText()).isEqualTo("VOLKSWAGEN_FUSCA");
 
         mockMvc.perform(get(BASE + "/{id}/membros", idClube).header("Authorization", tokenDe(admin)))
                 .andExpect(status().isOk())
@@ -253,6 +253,21 @@ class ClubeIntegrationTest extends TesteIntegracaoBase {
         mockMvc.perform(multipart(BASE).file(dados(corpoClube("Invertido " + sufixo, "{\"anoMin\":1990,\"anoMax\":1980}")))
                         .with(csrfToken()).header("Authorization", tokenDe(admin)))
                 .andExpect(status().isUnprocessableEntity());
+
+        // Modelo de marca nao marcada: nenhum carro atenderia (criterios em AND) -> 422.
+        mockMvc.perform(multipart(BASE).file(dados(corpoClube("Gol Fiat " + sufixo,
+                                "{\"marcas\":[\"FIAT\"],\"modelos\":[\"VOLKSWAGEN_GOL\"]}")))
+                        .with(csrfToken()).header("Authorization", tokenDe(admin)))
+                .andExpect(status().isUnprocessableEntity());
+
+        // Marca fora da lista (texto livre) -> 400.
+        mockMvc.perform(multipart(BASE).file(dados(corpoClube("Texto " + sufixo, "{\"marcas\":[\"Volkswagen\"]}")))
+                        .with(csrfToken()).header("Authorization", tokenDe(admin)))
+                .andExpect(status().isBadRequest());
+
+        // O modelo OUTRO vale para qualquer marca; sem marcas marcadas, qualquer modelo vale.
+        criarClube(admin, "Outros " + sufixo, "{\"marcas\":[\"FIAT\"],\"modelos\":[\"FIAT_UNO\",\"OUTRO\"]}");
+        criarClube(admin, "So modelos " + sufixo, "{\"modelos\":[\"FIAT_UNO\",\"VOLKSWAGEN_GOL\"]}");
     }
 
     // ==================================================================
@@ -269,8 +284,8 @@ class ClubeIntegrationTest extends TesteIntegracaoBase {
         entrar(semGaragem, idClube, null, 409);
 
         Entusiasta colecionador = criarColecionador(repositorioEntusiasta, emailUnico("clucol"), cpfUnico());
-        Carro fusca = criarCarroDe(colecionador, "Fusca", TipoCarroceria.SEDA, 1972);
-        Carro gol = criarCarroDe(colecionador, "Gol", TipoCarroceria.HATCH, 1980);
+        Carro fusca = criarCarroDe(colecionador, Modelo.VOLKSWAGEN_FUSCA, TipoCarroceria.SEDA, 1972);
+        Carro gol = criarCarroDe(colecionador, Modelo.VOLKSWAGEN_GOL, TipoCarroceria.HATCH, 1980);
 
         // Seletor oferece so o Fusca.
         mockMvc.perform(get(BASE + "/{id}/meus-carros-compativeis", idClube)
@@ -300,7 +315,7 @@ class ClubeIntegrationTest extends TesteIntegracaoBase {
             String id = membro.get("idEntusiasta").asText();
             if (id.equals(colecionador.getId().toString())) {
                 assertThat(membro.get("carrosVinculados").size()).isEqualTo(1);
-                assertThat(membro.get("carrosVinculados").get(0).get("modelo").asText()).isEqualTo("Fusca");
+                assertThat(membro.get("carrosVinculados").get(0).get("modelo").asText()).isEqualTo("VOLKSWAGEN_FUSCA");
             }
             if (id.equals(semGaragem.getId().toString())) {
                 assertThat(membro.get("carrosVinculados").size()).isZero();
@@ -313,7 +328,7 @@ class ClubeIntegrationTest extends TesteIntegracaoBase {
     void vinculosDepoisDaEntrada() throws Exception {
         UUID idClube = criarClubeFuscas();
         Entusiasta colecionador = criarColecionador(repositorioEntusiasta, emailUnico("cluvin"), cpfUnico());
-        Carro fusca = criarCarroDe(colecionador, "Fusca", TipoCarroceria.SEDA, 1975);
+        Carro fusca = criarCarroDe(colecionador, Modelo.VOLKSWAGEN_FUSCA, TipoCarroceria.SEDA, 1975);
         entrar(colecionador, idClube, null, 201);
 
         mockMvc.perform(post(BASE + "/{id}/carros/{idCarro}", idClube, fusca.getId()).with(csrfToken())
@@ -341,13 +356,13 @@ class ClubeIntegrationTest extends TesteIntegracaoBase {
     void desvinculoAoMudarFiltro() throws Exception {
         UUID idClube = criarClubeFuscas();
         Entusiasta colecionador = criarColecionador(repositorioEntusiasta, emailUnico("clufil"), cpfUnico());
-        Carro fusca72 = criarCarroDe(colecionador, "Fusca", TipoCarroceria.SEDA, 1972);
-        Carro fusca84 = criarCarroDe(colecionador, "Fusca", TipoCarroceria.SEDA, 1984);
+        Carro fusca72 = criarCarroDe(colecionador, Modelo.VOLKSWAGEN_FUSCA, TipoCarroceria.SEDA, 1972);
+        Carro fusca84 = criarCarroDe(colecionador, Modelo.VOLKSWAGEN_FUSCA, TipoCarroceria.SEDA, 1984);
         entrar(colecionador, idClube, "{\"idsCarros\":[\"%s\",\"%s\"]}".formatted(fusca72.getId(), fusca84.getId()), 201);
 
         String filtroAte1980 = """
-                {"marcas":["%s"],"modelos":["Fusca"],"carrocerias":["SEDA"],"anoMin":1960,"anoMax":1980}
-                """.formatted(marca).trim();
+                {"marcas":["VOLKSWAGEN"],"modelos":["VOLKSWAGEN_FUSCA"],"carrocerias":["SEDA"],"anoMin":1960,"anoMax":1980}
+                """.trim();
         mockMvc.perform(put(BASE + "/{id}", idClube)
                         .contentType(MediaType.APPLICATION_JSON).content(corpoClube("Fuscas " + sufixo, filtroAte1980))
                         .with(csrfToken()).header("Authorization", tokenDe(admin)))
@@ -361,8 +376,8 @@ class ClubeIntegrationTest extends TesteIntegracaoBase {
     void desvinculoAoEditarEExcluirCarro() throws Exception {
         UUID idClube = criarClubeFuscas();
         Entusiasta colecionador = criarColecionador(repositorioEntusiasta, emailUnico("cluedt"), cpfUnico());
-        Carro fusca = criarCarroDe(colecionador, "Fusca", TipoCarroceria.SEDA, 1972);
-        Carro outroFusca = criarCarroDe(colecionador, "Fusca", TipoCarroceria.SEDA, 1970);
+        Carro fusca = criarCarroDe(colecionador, Modelo.VOLKSWAGEN_FUSCA, TipoCarroceria.SEDA, 1972);
+        Carro outroFusca = criarCarroDe(colecionador, Modelo.VOLKSWAGEN_FUSCA, TipoCarroceria.SEDA, 1970);
         entrar(colecionador, idClube, "{\"idsCarros\":[\"%s\",\"%s\"]}".formatted(fusca.getId(), outroFusca.getId()), 201);
 
         mockMvc.perform(patch(BASE_CARROS + "/{id}", fusca.getId())
@@ -421,7 +436,7 @@ class ClubeIntegrationTest extends TesteIntegracaoBase {
     void removerMembro() throws Exception {
         UUID idClube = criarClubeFuscas();
         Entusiasta colecionador = criarColecionador(repositorioEntusiasta, emailUnico("clurem"), cpfUnico());
-        Carro fusca = criarCarroDe(colecionador, "Fusca", TipoCarroceria.SEDA, 1972);
+        Carro fusca = criarCarroDe(colecionador, Modelo.VOLKSWAGEN_FUSCA, TipoCarroceria.SEDA, 1972);
         entrar(colecionador, idClube, "{\"idsCarros\":[\"%s\"]}".formatted(fusca.getId()), 201);
 
         mockMvc.perform(put(BASE + "/{id}", idClube)
@@ -449,7 +464,7 @@ class ClubeIntegrationTest extends TesteIntegracaoBase {
     void excluirClube() throws Exception {
         UUID idClube = criarClubeFuscas();
         Entusiasta colecionador = criarColecionador(repositorioEntusiasta, emailUnico("cluexc"), cpfUnico());
-        Carro fusca = criarCarroDe(colecionador, "Fusca", TipoCarroceria.SEDA, 1972);
+        Carro fusca = criarCarroDe(colecionador, Modelo.VOLKSWAGEN_FUSCA, TipoCarroceria.SEDA, 1972);
         entrar(colecionador, idClube, "{\"idsCarros\":[\"%s\"]}".formatted(fusca.getId()), 201);
 
         mockMvc.perform(delete(BASE + "/{id}", idClube).with(csrfToken()).header("Authorization", tokenDe(colecionador)))
@@ -484,9 +499,9 @@ class ClubeIntegrationTest extends TesteIntegracaoBase {
         UUID idClube = criarClubeFuscas();
         OrganizadorEvento organizador = criarOrganizador(repositorioOrganizadorEvento, emailUnico("cluorg"), cnpjUnico());
 
-        UUID maisAmplo = criarEvento(organizador, "{\"marcas\":[\"%s\",\"Ford\"],\"anoMin\":1950,\"anoMax\":1990}".formatted(marca));
+        UUID maisAmplo = criarEvento(organizador, "{\"marcas\":[\"VOLKSWAGEN\",\"FORD\"],\"anoMin\":1950,\"anoMax\":1990}");
         UUID faixaEstreita = criarEvento(organizador, "{\"anoMin\":1970,\"anoMax\":1980}");
-        UUID outroModelo = criarEvento(organizador, "{\"modelos\":[\"Gol\"]}");
+        UUID outroModelo = criarEvento(organizador, "{\"modelos\":[\"VOLKSWAGEN_GOL\"]}");
         UUID semFiltro = criarEvento(organizador, null);
         UUID carroceriasAmplas = criarEvento(organizador, "{\"carrocerias\":[\"SEDA\",\"CUPE\"]}");
 
@@ -527,10 +542,10 @@ class ClubeIntegrationTest extends TesteIntegracaoBase {
     void filtroDoEvento() throws Exception {
         OrganizadorEvento organizador = criarOrganizador(repositorioOrganizadorEvento, emailUnico("cluevt"), cnpjUnico());
 
-        UUID idEvento = criarEvento(organizador, "{\"marcas\":[\"Volkswagen\"],\"som\":true}");
+        UUID idEvento = criarEvento(organizador, "{\"marcas\":[\"VOLKSWAGEN\"],\"som\":true}");
         mockMvc.perform(get(BASE_EVENTOS + "/{id}", idEvento).header("Authorization", tokenDe(organizador)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.filtroCarro.marcas[0]").value("Volkswagen"))
+                .andExpect(jsonPath("$.filtroCarro.marcas[0]").value("VOLKSWAGEN"))
                 .andExpect(jsonPath("$.filtroCarro.som").value(true));
 
         // PATCH: troca o filtro.
@@ -569,14 +584,14 @@ class ClubeIntegrationTest extends TesteIntegracaoBase {
                 .andExpect(status().isUnprocessableEntity());
 
         // Listagem do organizador devolve o filtro (carregado em lote).
-        UUID comFiltro = criarEvento(organizador, "{\"cores\":[\"Azul\"]}");
+        UUID comFiltro = criarEvento(organizador, "{\"cores\":[\"AZUL\"]}");
         MvcResult meus = mockMvc.perform(get(BASE_EVENTOS).param("tamanho", "50")
                         .header("Authorization", tokenDe(organizador)))
                 .andExpect(status().isOk()).andReturn();
         boolean achou = false;
         for (JsonNode evento : json(meus).get("conteudo")) {
             if (evento.get("idEvento").asText().equals(comFiltro.toString())) {
-                assertThat(evento.get("filtroCarro").get("cores").get(0).asText()).isEqualTo("Azul");
+                assertThat(evento.get("filtroCarro").get("cores").get(0).asText()).isEqualTo("AZUL");
                 achou = true;
             }
         }

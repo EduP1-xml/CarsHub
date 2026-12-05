@@ -9,6 +9,9 @@ import carshub.com.br.backend.models.entities.OrganizadorEvento;
 import carshub.com.br.backend.models.entities.Usuario;
 import carshub.com.br.backend.models.entities.servicos.ServicoGuincho;
 import carshub.com.br.backend.models.entities.servicos.ServicoMecanico;
+import carshub.com.br.backend.models.enums.carros.Cor;
+import carshub.com.br.backend.models.enums.carros.Marca;
+import carshub.com.br.backend.models.enums.carros.Modelo;
 import carshub.com.br.backend.models.enums.carros.TipoAlimentacao;
 import carshub.com.br.backend.models.enums.carros.TipoCambio;
 import carshub.com.br.backend.models.enums.carros.TipoCarroceria;
@@ -130,11 +133,11 @@ public final class FabricaDeDados {
 
     public static Carro criarCarro(CarroRepository repositorio, Colecionador colecionador, String placa) {
         Carro carro = new Carro();
-        carro.setMarca("Volkswagen");
-        carro.setModelo("Gol");
+        carro.setMarca(Marca.VOLKSWAGEN);
+        carro.setModelo(Modelo.VOLKSWAGEN_GOL);
         carro.setCarroceria(TipoCarroceria.HATCH);
         carro.setAno(2015);
-        carro.setCor("Prata");
+        carro.setCor(Cor.PRATA);
         carro.setQuantidadeCilindros(4);
         carro.setMotor(TipoMotor.LINHA);
         carro.setLitragemMotor(new BigDecimal("1.6"));

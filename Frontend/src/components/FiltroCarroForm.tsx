@@ -1,9 +1,27 @@
 // Formulário do filtro de carro (clube e evento). Cada característica tem um checkbox
 // "usar este critério"; desmarcado = qualquer valor passa. Ao marcar:
-//   enum → checkboxes dos valores aceitos · texto → lista com "+" · número → mínimo/máximo
+//   enum (cor, carroceria...) → checkboxes dos valores aceitos · marca e modelo → lista
+//   do catálogo com busca e várias escolhas · número → mínimo/máximo
 //   som → um único checkbox "Exige som".
-import type { EstadoFiltro, ItemFiltro } from './filtroCarro'
-import { SECOES_FILTRO } from './filtroCarro'
+import { useMemo } from 'react'
+import type { Marca, Modelo } from '../types/api'
+import { MARCAS, modelosDaMarca, rotuloMarca, rotuloModelo, rotuloModeloComMarca } from '../utils/catalogoCarro'
+import type { CriterioLista, EstadoFiltro, ItemFiltro } from './filtroCarro'
+import { ajustarModelosAsMarcas, SECOES_FILTRO } from './filtroCarro'
+import { SeletorMultiplo, type OpcaoSeletor } from './SeletorMultiplo'
+
+const OPCOES_MARCAS: OpcaoSeletor[] = MARCAS.map((marca) => ({ valor: marca, rotulo: rotuloMarca(marca) }))
+const SEM_MARCAS: Marca[] = []
+
+/** Modelos das marcas escolhidas (sem marca escolhida: de todas), agrupados por marca; "Outro modelo" por último. */
+function opcoesModelos(marcas: Marca[]): OpcaoSeletor[] {
+  const fontes = marcas.length > 0 ? MARCAS.filter((marca) => marcas.includes(marca)) : MARCAS
+  const opcoes: OpcaoSeletor[] = fontes.flatMap((marca) =>
+    modelosDaMarca(marca).map((modelo) => ({ valor: modelo, rotulo: rotuloModelo(modelo), grupo: rotuloMarca(marca) })),
+  )
+  opcoes.push({ valor: 'OUTRO', rotulo: 'Outro modelo (fora da lista)', grupo: 'Outros' })
+  return opcoes
+}
 
 interface FiltroCarroFormProps {
   valor: EstadoFiltro
@@ -13,13 +31,17 @@ interface FiltroCarroFormProps {
 }
 
 export function FiltroCarroForm({ valor, aoMudar, idBase = 'filtro' }: FiltroCarroFormProps) {
+  const marcasDoFiltro = valor.ativos.marcas ? valor.listas.marcas : SEM_MARCAS
+  const opcoesDeModelo = useMemo(() => opcoesModelos(marcasDoFiltro), [marcasDoFiltro])
+
+  // Ligar "Marca" ou mudar as marcas tira da lista os modelos de outras marcas.
   function alternarAtivo(chave: keyof EstadoFiltro['ativos'], ativo: boolean) {
-    const proximo: EstadoFiltro = { ...valor, ativos: { ...valor.ativos, [chave]: ativo } }
-    // Texto marcado sem nenhuma linha: abre uma linha vazia para digitar.
-    if (ativo && chave in valor.textos && valor.textos[chave as keyof EstadoFiltro['textos']].length === 0) {
-      proximo.textos = { ...valor.textos, [chave]: [''] }
-    }
-    aoMudar(proximo)
+    aoMudar(ajustarModelosAsMarcas({ ...valor, ativos: { ...valor.ativos, [chave]: ativo } }))
+  }
+
+  function mudarLista(chave: CriterioLista, valores: string[]) {
+    const listas = { ...valor.listas, [chave]: valores } as EstadoFiltro['listas']
+    aoMudar(ajustarModelosAsMarcas({ ...valor, listas }))
   }
 
   function renderizarCorpo(item: Exclude<ItemFiltro, { tipo: 'som' }>) {
@@ -57,41 +79,34 @@ export function FiltroCarroForm({ valor, aoMudar, idBase = 'filtro' }: FiltroCar
       )
     }
 
-    if (item.tipo === 'texto') {
-      const linhas = valor.textos[item.chave]
-      const atualizar = (novas: string[]) => aoMudar({ ...valor, textos: { ...valor.textos, [item.chave]: novas } })
+    if (item.tipo === 'lista') {
+      if (item.chave === 'marcas') {
+        return (
+          <SeletorMultiplo
+            id={id}
+            rotulo="Marcas aceitas"
+            opcoes={OPCOES_MARCAS}
+            selecionados={valor.listas.marcas}
+            aoMudar={(marcas) => mudarLista('marcas', marcas)}
+            placeholderBusca="Buscar marca"
+          />
+        )
+      }
       return (
-        <div className="filtro-lista-texto">
-          {linhas.map((linha, indice) => (
-            <div key={indice} className="filtro-linha-texto">
-              <input
-                id={indice === 0 ? id : `${id}-${indice}`}
-                className="campo-input"
-                maxLength={item.maxLength}
-                placeholder={`${item.rotulo} aceito(a)`}
-                value={linha}
-                onChange={(e) => atualizar(linhas.map((v, i) => (i === indice ? e.target.value : v)))}
-              />
-              <button
-                type="button"
-                className="botao botao-texto"
-                aria-label={`Remover ${item.rotulo.toLowerCase()} ${indice + 1}`}
-                title="Remover"
-                onClick={() => atualizar(linhas.filter((_, i) => i !== indice))}
-              >
-                ×
-              </button>
-            </div>
-          ))}
-          <button
-            type="button"
-            className="botao botao-secundario filtro-adicionar"
-            onClick={() => atualizar([...linhas, ''])}
-            disabled={linhas.length >= 20}
-          >
-            + Adicionar {item.rotulo.toLowerCase()}
-          </button>
-        </div>
+        <SeletorMultiplo
+          id={id}
+          rotulo="Modelos aceitos"
+          opcoes={opcoesDeModelo}
+          selecionados={valor.listas.modelos}
+          aoMudar={(modelos) => mudarLista('modelos', modelos)}
+          placeholderBusca="Buscar modelo ou marca"
+          rotuloDoValor={(modelo) => rotuloModeloComMarca(modelo as Modelo)}
+          ajuda={
+            marcasDoFiltro.length > 0
+              ? 'Aparecem só os modelos das marcas marcadas.'
+              : 'Marque marcas acima para ver só os modelos delas.'
+          }
+        />
       )
     }
 

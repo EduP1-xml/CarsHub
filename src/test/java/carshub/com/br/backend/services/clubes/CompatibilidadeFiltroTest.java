@@ -15,26 +15,27 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Regras puras de compatibilidade (sem Spring/banco). Exemplos do plano:
  * clube "Fuscas" = marca {Volkswagen}, modelo {Fusca}, carroceria {SEDA}, ano 1960-1985.
+ * Marca, modelo e cor sao enums (listas Marca, Modelo e Cor), como as demais caracteristicas.
  */
 class CompatibilidadeFiltroTest {
 
     private static FiltroCarro clubeFuscas() {
         FiltroCarro filtro = new FiltroCarro();
-        filtro.getMarcas().add("Volkswagen");
-        filtro.getModelos().add("Fusca");
+        filtro.getMarcas().add(Marca.VOLKSWAGEN);
+        filtro.getModelos().add(Modelo.VOLKSWAGEN_FUSCA);
         filtro.getCarrocerias().add(TipoCarroceria.SEDA);
         filtro.setAnoMin(1960);
         filtro.setAnoMax(1985);
         return filtro;
     }
 
-    private static Carro carro(String marca, String modelo, TipoCarroceria carroceria, int ano) {
+    private static Carro carro(Marca marca, Modelo modelo, TipoCarroceria carroceria, int ano) {
         Carro carro = new Carro();
         carro.setMarca(marca);
         carro.setModelo(modelo);
         carro.setCarroceria(carroceria);
         carro.setAno(ano);
-        carro.setCor("Azul");
+        carro.setCor(Cor.AZUL);
         carro.setQuantidadeCilindros(4);
         carro.setMotor(TipoMotor.BOXER);
         carro.setLitragemMotor(new BigDecimal("1.300"));
@@ -77,7 +78,7 @@ class CompatibilidadeFiltroTest {
         @DisplayName("exemplo: marca {Volkswagen, Ford} + ano 1950-1990 aparece")
         void eventoMaisAmploAparece() {
             FiltroCarro evento = new FiltroCarro();
-            evento.getMarcas().addAll(List.of("Volkswagen", "Ford"));
+            evento.getMarcas().addAll(List.of(Marca.VOLKSWAGEN, Marca.FORD));
             evento.setAnoMin(1950);
             evento.setAnoMax(1990);
             assertThat(CompatibilidadeFiltro.compativel(clubeFuscas(), evento)).isTrue();
@@ -98,22 +99,35 @@ class CompatibilidadeFiltroTest {
         }
 
         @Test
-        @DisplayName("string: lista do clube contida na do evento, sem diferenciar maiusculas")
-        void stringContidaCaseInsensitive() {
+        @DisplayName("marca: conjunto do clube contido no do evento passa; o inverso falha")
+        void marcaContida() {
             FiltroCarro evento = new FiltroCarro();
-            evento.getMarcas().add("  VOLKSWAGEN ");
+            evento.getMarcas().add(Marca.VOLKSWAGEN);
             assertThat(CompatibilidadeFiltro.compativel(clubeFuscas(), evento)).isTrue();
 
             FiltroCarro clubeDuasMarcas = new FiltroCarro();
-            clubeDuasMarcas.getMarcas().addAll(List.of("Volkswagen", "Ford"));
+            clubeDuasMarcas.getMarcas().addAll(List.of(Marca.VOLKSWAGEN, Marca.FORD));
             assertThat(CompatibilidadeFiltro.compativel(clubeDuasMarcas, evento)).isFalse();
+        }
+
+        @Test
+        @DisplayName("cor: conjunto do clube contido no do evento passa; cor fora falha")
+        void corContida() {
+            FiltroCarro clube = new FiltroCarro();
+            clube.getCores().add(Cor.PRETO);
+            FiltroCarro evento = new FiltroCarro();
+            evento.getCores().addAll(List.of(Cor.PRETO, Cor.PRATA));
+            assertThat(CompatibilidadeFiltro.compativel(clube, evento)).isTrue();
+
+            clube.getCores().add(Cor.VERMELHO);
+            assertThat(CompatibilidadeFiltro.compativel(clube, evento)).isFalse();
         }
 
         @Test
         @DisplayName("exemplo: modelo {Gol} nao aparece")
         void modeloDiferente() {
             FiltroCarro evento = new FiltroCarro();
-            evento.getModelos().add("Gol");
+            evento.getModelos().add(Modelo.VOLKSWAGEN_GOL);
             assertThat(CompatibilidadeFiltro.compativel(clubeFuscas(), evento)).isFalse();
         }
 
@@ -183,41 +197,59 @@ class CompatibilidadeFiltroTest {
         @DisplayName("exemplos: Fusca 1972 vincula; Fusca 1990 e Gol 1980 nao")
         void exemplosDoPlano() {
             assertThat(CompatibilidadeFiltro.carroAtende(clubeFuscas(),
-                    carro("Volkswagen", "Fusca", TipoCarroceria.SEDA, 1972))).isTrue();
+                    carro(Marca.VOLKSWAGEN, Modelo.VOLKSWAGEN_FUSCA, TipoCarroceria.SEDA, 1972))).isTrue();
             assertThat(CompatibilidadeFiltro.carroAtende(clubeFuscas(),
-                    carro("Volkswagen", "Fusca", TipoCarroceria.SEDA, 1990))).isFalse();
+                    carro(Marca.VOLKSWAGEN, Modelo.VOLKSWAGEN_FUSCA, TipoCarroceria.SEDA, 1990))).isFalse();
             assertThat(CompatibilidadeFiltro.carroAtende(clubeFuscas(),
-                    carro("Volkswagen", "Gol", TipoCarroceria.SEDA, 1980))).isFalse();
+                    carro(Marca.VOLKSWAGEN, Modelo.VOLKSWAGEN_GOL, TipoCarroceria.SEDA, 1980))).isFalse();
         }
 
         @Test
         @DisplayName("enum: valor do carro no conjunto passa, fora falha")
         void enumNoConjunto() {
             assertThat(CompatibilidadeFiltro.carroAtende(clubeFuscas(),
-                    carro("Volkswagen", "Fusca", TipoCarroceria.HATCH, 1972))).isFalse();
+                    carro(Marca.VOLKSWAGEN, Modelo.VOLKSWAGEN_FUSCA, TipoCarroceria.HATCH, 1972))).isFalse();
         }
 
         @Test
-        @DisplayName("string: comparacao sem diferenciar maiusculas e espacos")
-        void stringCaseInsensitive() {
-            assertThat(CompatibilidadeFiltro.carroAtende(clubeFuscas(),
-                    carro(" volkswagen", "FUSCA ", TipoCarroceria.SEDA, 1972))).isTrue();
+        @DisplayName("cor: cor do carro no conjunto do clube passa, fora falha")
+        void corNoConjunto() {
+            FiltroCarro clubeAzulOuBranco = new FiltroCarro();
+            clubeAzulOuBranco.getCores().addAll(List.of(Cor.AZUL, Cor.BRANCO));
+            assertThat(CompatibilidadeFiltro.carroAtende(clubeAzulOuBranco,
+                    carro(Marca.VOLKSWAGEN, Modelo.VOLKSWAGEN_FUSCA, TipoCarroceria.SEDA, 1972))).isTrue();
+
+            FiltroCarro clubePreto = new FiltroCarro();
+            clubePreto.getCores().add(Cor.PRETO);
+            assertThat(CompatibilidadeFiltro.carroAtende(clubePreto,
+                    carro(Marca.VOLKSWAGEN, Modelo.VOLKSWAGEN_FUSCA, TipoCarroceria.SEDA, 1972))).isFalse();
+        }
+
+        @Test
+        @DisplayName("modelo OUTRO so atende a clube que marcou OUTRO")
+        void modeloOutro() {
+            FiltroCarro clubeOutros = new FiltroCarro();
+            clubeOutros.getModelos().add(Modelo.OUTRO);
+            assertThat(CompatibilidadeFiltro.carroAtende(clubeOutros,
+                    carro(Marca.OUTRA, Modelo.OUTRO, TipoCarroceria.CUPE, 1950))).isTrue();
+            assertThat(CompatibilidadeFiltro.carroAtende(clubeOutros,
+                    carro(Marca.FIAT, Modelo.FIAT_UNO, TipoCarroceria.HATCH, 2000))).isFalse();
         }
 
         @Test
         @DisplayName("faixa: limites inclusivos e ponta aberta")
         void faixaLimites() {
             assertThat(CompatibilidadeFiltro.carroAtende(clubeFuscas(),
-                    carro("Volkswagen", "Fusca", TipoCarroceria.SEDA, 1960))).isTrue();
+                    carro(Marca.VOLKSWAGEN, Modelo.VOLKSWAGEN_FUSCA, TipoCarroceria.SEDA, 1960))).isTrue();
             assertThat(CompatibilidadeFiltro.carroAtende(clubeFuscas(),
-                    carro("Volkswagen", "Fusca", TipoCarroceria.SEDA, 1985))).isTrue();
+                    carro(Marca.VOLKSWAGEN, Modelo.VOLKSWAGEN_FUSCA, TipoCarroceria.SEDA, 1985))).isTrue();
             assertThat(CompatibilidadeFiltro.carroAtende(clubeFuscas(),
-                    carro("Volkswagen", "Fusca", TipoCarroceria.SEDA, 1959))).isFalse();
+                    carro(Marca.VOLKSWAGEN, Modelo.VOLKSWAGEN_FUSCA, TipoCarroceria.SEDA, 1959))).isFalse();
 
             FiltroCarro aPartirDe2000 = new FiltroCarro();
             aPartirDe2000.setAnoMin(2000);
             assertThat(CompatibilidadeFiltro.carroAtende(aPartirDe2000,
-                    carro("Fiat", "Uno", TipoCarroceria.HATCH, 2020))).isTrue();
+                    carro(Marca.FIAT, Modelo.FIAT_UNO, TipoCarroceria.HATCH, 2020))).isTrue();
         }
 
         @Test
@@ -225,7 +257,7 @@ class CompatibilidadeFiltroTest {
         void somExigido() {
             FiltroCarro clubeDeSom = new FiltroCarro();
             clubeDeSom.setSom(true);
-            Carro semSom = carro("Fiat", "Uno", TipoCarroceria.HATCH, 2000);
+            Carro semSom = carro(Marca.FIAT, Modelo.FIAT_UNO, TipoCarroceria.HATCH, 2000);
             assertThat(CompatibilidadeFiltro.carroAtende(clubeDeSom, semSom)).isFalse();
 
             semSom.setSom(true);
@@ -238,7 +270,7 @@ class CompatibilidadeFiltroTest {
             FiltroCarro soCambio = new FiltroCarro();
             soCambio.getCambios().add(TipoCambio.MANUAL);
             assertThat(CompatibilidadeFiltro.carroAtende(soCambio,
-                    carro("Qualquer", "Um", TipoCarroceria.PICAPE, 1999))).isTrue();
+                    carro(Marca.OUTRA, Modelo.OUTRO, TipoCarroceria.PICAPE, 1999))).isTrue();
         }
     }
 

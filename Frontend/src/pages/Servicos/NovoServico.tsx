@@ -7,12 +7,14 @@ import { LoadingPagina } from '../../components/Loading'
 import { listarCarros } from '../../api/carros'
 import { solicitarServicoGuincho, solicitarServicoMecanico } from '../../api/servicos'
 import { useToast } from '../../context/ToastContext'
+import { useVoltar, useVoltarPara } from '../../hooks/useNavegacao'
 import { ModalMesmaLocalizacao } from '../../components/ModalMesmaLocalizacao'
 import { obterPosicaoGps } from '../../hooks/useGeolocalizacao'
 import { useLocalizacaoPerfil } from '../../hooks/useLocalizacaoPerfil'
 import type { CarroRespostaDTO, ServicosOfertados } from '../../types/api'
 import { lerCoordenada, propsCampoCoordenada, validarParCoordenadas } from '../../utils/coordenadas'
-import { LABEL_SERVICOS_OFERTADOS, OPCOES_SERVICOS_OFERTADOS } from '../../utils/enums'
+import { descreverCarro } from '../../utils/catalogoCarro'
+import { LABEL_SERVICOS_OFERTADOS, LABEL_STATUS_SERVICO, OPCOES_SERVICOS_OFERTADOS } from '../../utils/enums'
 import { extrairErro, mensagemDoErro } from '../../utils/erros'
 
 interface NovoServicoProps {
@@ -31,6 +33,8 @@ interface NovoServicoProps {
  */
 export function NovoServico({ tipo }: NovoServicoProps) {
   const navigate = useNavigate()
+  const { voltar } = useVoltar()
+  const voltarPara = useVoltarPara()
   const { toast } = useToast()
 
   const ehMecanico = tipo === 'mecanico'
@@ -160,9 +164,10 @@ export function NovoServico({ tipo }: NovoServicoProps) {
       if (ehMecanico && resposta.data.quantidadeMecanicosElegiveis === 0) {
         toast('info', 'Solicitação criada, mas não há nenhum mecânico compatível no momento.')
       } else {
-        toast('sucesso', `Solicitação criada (status: ${resposta.data.status}).`)
+        toast('sucesso', `Solicitação criada (situação: ${LABEL_STATUS_SERVICO[resposta.data.status] ?? resposta.data.status}).`)
       }
-      navigate(`/servicos/${ehMecanico ? 'mecanicos' : 'guinchos'}/${resposta.data.idServico}`)
+      // O formulário enviado sai do histórico: a seta, no detalhe, volta para Meus serviços.
+      voltarPara(`/servicos/${ehMecanico ? 'mecanicos' : 'guinchos'}/${resposta.data.idServico}`)
     } catch (erro) {
       const normalizado = extrairErro(erro)
       setMensagem(mensagemDoErro(erro))
@@ -199,7 +204,7 @@ export function NovoServico({ tipo }: NovoServicoProps) {
               placeholder="Selecione o veículo..."
               opcoes={carros.map((carro) => ({
                 valor: carro.idCarro,
-                rotulo: `${carro.marca} ${carro.modelo} (${carro.placa})`,
+                rotulo: `${descreverCarro(carro.marca, carro.modelo)} (${carro.placa})`,
               }))}
               value={idCarro}
               onChange={(e) => setIdCarro(e.target.value)}
@@ -296,7 +301,7 @@ export function NovoServico({ tipo }: NovoServicoProps) {
             <Botao type="submit" carregando={enviando}>
               {ehMecanico ? 'Solicitar serviço' : 'Solicitar guincho'}
             </Botao>
-            <Botao variante="texto" onClick={() => navigate('/servicos')}>
+            <Botao variante="texto" onClick={voltar}>
               Cancelar
             </Botao>
           </div>

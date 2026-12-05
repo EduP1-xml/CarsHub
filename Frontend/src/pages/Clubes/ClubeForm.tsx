@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { criarClube, detalharClube, editarClube, salvarFotosClube } from '../../api/clubes'
 import { Alerta } from '../../components/Alerta'
 import { Botao } from '../../components/Botao'
@@ -19,6 +19,7 @@ import {
   type EstadoFiltro,
 } from '../../components/filtroCarro'
 import { useToast } from '../../context/ToastContext'
+import { useVoltar, useVoltarPara } from '../../hooks/useNavegacao'
 import type { ClubeRespostaDTO } from '../../types/api'
 import { extrairErro, mensagemDoErro } from '../../utils/erros'
 
@@ -31,7 +32,8 @@ import { extrairErro, mensagemDoErro } from '../../utils/erros'
  */
 export function ClubeForm() {
   const { idClube } = useParams()
-  const navigate = useNavigate()
+  const { voltar } = useVoltar()
+  const voltarPara = useVoltarPara()
   const { toast } = useToast()
   const ehEdicao = !!idClube
 
@@ -106,14 +108,14 @@ export function ClubeForm() {
         if (resposta.data.carrosDesvinculados > 0) {
           toast('info', `${resposta.data.carrosDesvinculados} carro(s) deixaram de atender ao gosto e foram desvinculados.`)
         }
-        navigate(`/clubes/${idClube}`)
+        voltarPara(`/clubes/${idClube}`)
       } else {
         const { arquivos } = montarEnvioFotos(itensFotos)
         const resposta = await criarClube(dados, arquivos, (e) =>
           arquivos.length > 0 ? setProgresso(percentualDoEnvio(e)) : undefined,
         )
         toast('sucesso', 'Clube criado! Você é o administrador.')
-        navigate(`/clubes/${resposta.data.idClube}`)
+        voltarPara(`/clubes/${resposta.data.idClube}`)
       }
     } catch (erro) {
       const normalizado = extrairErro(erro)
@@ -246,7 +248,7 @@ export function ClubeForm() {
           <Botao type="submit" carregando={enviando || (!ehEdicao && preparandoFotos)}>
             {ehEdicao ? 'Salvar alterações' : 'Criar clube'}
           </Botao>
-          <Botao variante="texto" onClick={() => navigate(ehEdicao ? `/clubes/${idClube}` : '/clubes')}>
+          <Botao variante="texto" onClick={voltar}>
             Cancelar
           </Botao>
         </div>

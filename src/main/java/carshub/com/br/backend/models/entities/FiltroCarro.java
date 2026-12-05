@@ -18,8 +18,8 @@ import java.util.UUID;
  *
  * Cada caracteristica da entidade Carro (menos id, placa, colecionador, fotos e
  * os booleanos que nao sao som) vira um criterio:
- *   - String  -> conjunto de valores aceitos (tabela filha propria);
- *   - Enum    -> conjunto de valores aceitos (tabela filha propria, tipada);
+ *   - Enum    -> conjunto de valores aceitos (tabela filha propria, tipada;
+ *                marca, modelo e cor inclusive);
  *   - Numero  -> faixa minimo/maximo (pontas opcionais = abertas);
  *   - som     -> true = exige som; null = nao e criterio.
  *
@@ -43,27 +43,30 @@ public class FiltroCarro {
     private UUID id;
 
     // ========================================================
-    // STRINGS (conjunto de valores aceitos)
-    // ========================================================
-
-    @ElementCollection
-    @CollectionTable(name = "FiltroCarro_Marcas", joinColumns = @JoinColumn(name = "idFiltroCarro"))
-    @Column(name = "marca", length = 30, nullable = false)
-    private Set<String> marcas = new HashSet<>();
-
-    @ElementCollection
-    @CollectionTable(name = "FiltroCarro_Modelos", joinColumns = @JoinColumn(name = "idFiltroCarro"))
-    @Column(name = "modelo", length = 30, nullable = false)
-    private Set<String> modelos = new HashSet<>();
-
-    @ElementCollection
-    @CollectionTable(name = "FiltroCarro_Cores", joinColumns = @JoinColumn(name = "idFiltroCarro"))
-    @Column(name = "cor", length = 20, nullable = false)
-    private Set<String> cores = new HashSet<>();
-
-    // ========================================================
     // ENUMS (conjunto de valores aceitos)
     // ========================================================
+
+    // Marca, modelo e cor: colunas VARCHAR (e nao ENUM do MySQL), como no Carro,
+    // para que novos valores do catalogo entrem so com uma constante nova.
+
+    @ElementCollection
+    @Enumerated(EnumType.STRING)
+    @CollectionTable(name = "FiltroCarro_Marcas", joinColumns = @JoinColumn(name = "idFiltroCarro"))
+    @Column(name = "marca", nullable = false, columnDefinition = "varchar(30)")
+    private Set<Marca> marcas = new HashSet<>();
+
+    /** Com marcas marcadas, so modelos dessas marcas (ou Modelo.OUTRO) — conferido no FiltroCarroMapper. */
+    @ElementCollection
+    @Enumerated(EnumType.STRING)
+    @CollectionTable(name = "FiltroCarro_Modelos", joinColumns = @JoinColumn(name = "idFiltroCarro"))
+    @Column(name = "modelo", nullable = false, columnDefinition = "varchar(30)")
+    private Set<Modelo> modelos = new HashSet<>();
+
+    @ElementCollection
+    @Enumerated(EnumType.STRING)
+    @CollectionTable(name = "FiltroCarro_Cores", joinColumns = @JoinColumn(name = "idFiltroCarro"))
+    @Column(name = "cor", nullable = false, columnDefinition = "varchar(20)")
+    private Set<Cor> cores = new HashSet<>();
 
     @ElementCollection
     @Enumerated(EnumType.STRING)

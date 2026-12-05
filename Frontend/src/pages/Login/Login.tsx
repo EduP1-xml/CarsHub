@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Alerta } from '../../components/Alerta'
 import { Botao } from '../../components/Botao'
 import { CampoSelect, CampoTexto } from '../../components/FormField'
 import { rotaInicialParaTipo, useAuth } from '../../context/AuthContext'
 import { useCountdown } from '../../hooks/useCountdown'
 import { useForm } from '../../hooks/useForm'
+import { useVoltarPara } from '../../hooks/useNavegacao'
 import type { TipoPrestadorServico, TipoUsuario } from '../../types/api'
 import { extrairErro, mensagemDoErro } from '../../utils/erros'
 
@@ -32,6 +33,8 @@ const OPCOES_SUBTIPO: { valor: TipoPrestadorServico; rotulo: string }[] = [
 export function Login() {
   const { login } = useAuth()
   const navigate = useNavigate()
+  const localizacao = useLocation()
+  const voltarPara = useVoltarPara()
   const { valores, setValor, errosCampos, setErrosCampos, limparErros } = useForm<FormLogin>({
     login: '',
     senha: '',
@@ -64,8 +67,12 @@ export function Login() {
         tipoUsuarioSelecionado: valores.tipoUsuarioSelecionado as TipoUsuario,
         tipoPrestador: ehPrestador ? (valores.tipoPrestador as TipoPrestadorServico) : null,
       })
-      // Sucesso: sessão gravada no AuthContext (carshub:auth) — navegar para a home do perfil.
-      navigate(rotaInicialParaTipo(resposta.tipoUsuario, resposta.tipoPrestadorServico), { replace: true })
+      // Sucesso: sessão gravada no AuthContext (carshub:auth). Quem veio do detalhe de um
+      // evento ("Faça login em sua conta para se inscrever") volta para ele; os demais vão
+      // para a home do perfil.
+      const de = (localizacao.state as { de?: unknown } | null)?.de
+      if (typeof de === 'string' && /^\/eventos\/[^/]+$/.test(de)) voltarPara(de)
+      else navigate(rotaInicialParaTipo(resposta.tipoUsuario, resposta.tipoPrestadorServico), { replace: true })
     } catch (erro) {
       const normalizado = extrairErro(erro)
       if (normalizado.campos) {

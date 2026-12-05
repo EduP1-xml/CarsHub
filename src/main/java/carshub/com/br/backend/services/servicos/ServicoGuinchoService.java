@@ -18,6 +18,7 @@ import carshub.com.br.backend.models.entities.Entusiasta;
 import carshub.com.br.backend.models.entities.Guincho;
 import carshub.com.br.backend.models.entities.servicos.EnderecoOcorrencia;
 import carshub.com.br.backend.models.entities.servicos.ServicoGuincho;
+import carshub.com.br.backend.models.enums.carros.Modelo;
 import carshub.com.br.backend.models.enums.servicos.StatusServico;
 import carshub.com.br.backend.models.enums.tiposUsuarios.TipoPrestadorServico;
 import carshub.com.br.backend.models.enums.servicos.TipoServico;
@@ -510,7 +511,7 @@ public class ServicoGuinchoService {
         LocalizacaoGeocodificadaDTO localizacao = resolverLocalizacao(
                 dados.latitude(), dados.longitude(), null,
                 guincho.getLatitude(), guincho.getLongitude(),
-                "Atualize a sua localização (ou informe latitude e longitude na requisição) para enviar propostas.");
+                "Para enviar propostas, cadastre a sua localização em Perfil > Localização (botão \"Salvar localização\") ou preencha os campos \"Sua latitude\" e \"Sua longitude\" na proposta.");
 
         atualizarLocalizacaoDoPerfilDoGuincho(guincho, localizacao);
 
@@ -1184,7 +1185,7 @@ public class ServicoGuinchoService {
     }
 
     private String descreverCarro(Carro carro) {
-        return carro.getMarca() + " " + carro.getModelo() + " (" + carro.getPlaca() + ")";
+        return Modelo.descreverCarro(carro.getMarca(), carro.getModelo()) + " (" + carro.getPlaca() + ")";
     }
 
     // ==================================================================

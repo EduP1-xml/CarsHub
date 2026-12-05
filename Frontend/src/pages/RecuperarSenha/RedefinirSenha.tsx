@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Alerta } from '../../components/Alerta'
 import { Botao } from '../../components/Botao'
 import { CampoTexto } from '../../components/FormField'
 import { redefinirSenha } from '../../api/auth'
 import { useToast } from '../../context/ToastContext'
+import { useVoltarPara } from '../../hooks/useNavegacao'
 import { extrairErro, mensagemDoErro } from '../../utils/erros'
 import { apenasDigitosCodigo, REGRAS_SENHA_TEXTO, validarSenhaForte } from '../../utils/validacoes'
 
@@ -12,7 +13,7 @@ import { apenasDigitosCodigo, REGRAS_SENHA_TEXTO, validarSenhaForte } from '../.
  *  E-mail inexistente E código errado respondem a MESMA mensagem 422 "Código de verificação inválido.". */
 export function RedefinirSenha() {
   const [params] = useSearchParams()
-  const navigate = useNavigate()
+  const voltarPara = useVoltarPara()
   const { toast } = useToast()
   const [email, setEmail] = useState(params.get('email') ?? '')
   const [codigo, setCodigo] = useState('')
@@ -34,7 +35,7 @@ export function RedefinirSenha() {
     try {
       const resposta = await redefinirSenha({ email: email.trim(), codigo, novaSenha })
       toast('sucesso', resposta.data)
-      navigate('/login')
+      voltarPara('/login')
     } catch (erro) {
       const normalizado = extrairErro(erro)
       setMensagem(mensagemDoErro(erro))

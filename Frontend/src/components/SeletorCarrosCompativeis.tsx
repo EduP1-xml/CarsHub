@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { listarMeusCarrosCompativeis } from '../api/clubes'
 import type { CarroCompativelDTO } from '../types/api'
+import { descreverCarro, rotuloCor } from '../utils/catalogoCarro'
 import { mensagemDoErro } from '../utils/erros'
 import { Alerta } from './Alerta'
 import { Loading } from './Loading'
@@ -64,19 +65,17 @@ export function SeletorCarrosCompativeis({ idClube, selecionados, aoMudar, aoCar
                 }
               />
               {carro.fotoCapa ? (
-                <img src={carro.fotoCapa} alt={`${carro.marca} ${carro.modelo}`} />
+                <img src={carro.fotoCapa} alt={descreverCarro(carro.marca, carro.modelo)} />
               ) : (
                 <span className="seletor-carro-sem-foto" aria-hidden="true">
                   🚗
                 </span>
               )}
               <span>
-                <strong>
-                  {carro.marca} {carro.modelo}
-                </strong>
+                <strong>{descreverCarro(carro.marca, carro.modelo)}</strong>
                 <br />
                 <span className="abreviado">
-                  {carro.ano} · {carro.cor}
+                  {carro.ano} · {rotuloCor(carro.cor)}
                 </span>
               </span>
             </label>

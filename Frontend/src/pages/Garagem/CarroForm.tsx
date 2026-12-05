@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { Alerta } from '../../components/Alerta'
 import { Botao } from '../../components/Botao'
 import { CampoSelect, CampoTexto } from '../../components/FormField'
@@ -12,6 +12,7 @@ import { atualizarCarroParcial, buscarCarro, registrarCarro, salvarFotosCarro } 
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { useForm } from '../../hooks/useForm'
+import { useVoltar, useVoltarPara } from '../../hooks/useNavegacao'
 import type {
   CarroPatchDTO,
   CarroRegistroDTO,
@@ -30,6 +31,19 @@ import type {
   TipoTracao,
 } from '../../types/api'
 import {
+  CORES,
+  MARCAS,
+  descreverCarro,
+  modeloPertenceAMarca,
+  modelosDaMarca,
+  rotuloCor,
+  rotuloMarca,
+  rotuloModelo,
+  type Cor,
+  type Marca,
+  type Modelo,
+} from '../../utils/catalogoCarro'
+import {
   LABEL_ALIMENTACAO,
   LABEL_CAMBIO,
   LABEL_CARROCERIA,
@@ -47,11 +61,11 @@ import { extrairErro, mensagemDoErro } from '../../utils/erros'
 import { apenasAlfanumericos } from '../../utils/validacoes'
 
 interface FormCarro {
-  marca: string
-  modelo: string
+  marca: Marca | ''
+  modelo: Modelo | ''
   carroceria: TipoCarroceria | ''
   ano: string
-  cor: string
+  cor: Cor | ''
   quantidadeCilindros: string
   motor: TipoMotor | ''
   litragemMotor: string
@@ -104,6 +118,16 @@ const FORM_VAZIO: FormCarro = {
   tetoSolar: false,
 }
 
+/** Marca, modelo e cor: listas do catálogo (utils/catalogoCarro), como nos classificados. */
+const OPCOES_MARCA = MARCAS.map((valor) => ({ valor, rotulo: rotuloMarca(valor) }))
+const OPCOES_COR = CORES.map((valor) => ({ valor, rotulo: rotuloCor(valor) }))
+
+/** Modelos da marca escolhida e, por último, "Outro modelo" (vale para qualquer marca). */
+function opcoesModelo(marca: Marca | ''): { valor: string; rotulo: string }[] {
+  if (!marca) return []
+  return [...modelosDaMarca(marca), 'OUTRO' as Modelo].map((valor) => ({ valor, rotulo: rotuloModelo(valor) }))
+}
+
 const OPCOES = {
   carroceria: Object.entries(LABEL_CARROCERIA).map(([valor, rotulo]) => ({ valor, rotulo })),
   motor: Object.entries(LABEL_MOTOR).map(([valor, rotulo]) => ({ valor, rotulo })),
@@ -152,11 +176,11 @@ function carroParaForm(carro: CarroRespostaDTO): FormCarro {
 
 function formParaRegistro(v: FormCarro): CarroRegistroDTO {
   return {
-    marca: v.marca.trim(),
-    modelo: v.modelo.trim(),
+    marca: v.marca as Marca,
+    modelo: v.modelo as Modelo,
     carroceria: v.carroceria as TipoCarroceria,
     ano: Number(v.ano),
-    cor: v.cor.trim(),
+    cor: v.cor as Cor,
     quantidadeCilindros: Number(v.quantidadeCilindros),
     motor: v.motor as TipoMotor,
     litragemMotor: Number(v.litragemMotor),
@@ -190,7 +214,8 @@ function formParaRegistro(v: FormCarro): CarroRegistroDTO {
  */
 export function CarroForm() {
   const { idCarro } = useParams()
-  const navigate = useNavigate()
+  const { voltar } = useVoltar()
+  const voltarPara = useVoltarPara()
   const { atualizarSessaoLocal } = useAuth()
   const { toast } = useToast()
   const { valores, setValor, reset, errosCampos, setErrosCampos } = useForm<FormCarro>(FORM_VAZIO)
@@ -258,7 +283,8 @@ export function CarroForm() {
       // 1º carro → virada para COLECIONADOR (id/token NÃO mudam; só o título).
       atualizarSessaoLocal({ tipoUsuario: 'COLECIONADOR' })
       toast('sucesso', 'Carro cadastrado! Você agora é um Colecionador.')
-      navigate(`/garagem/${resposta.data.idCarro}`)
+      // O formulário enviado sai do histórico: a seta, no detalhe, volta para a tela de antes do cadastro.
+      voltarPara(`/garagem/${resposta.data.idCarro}`)
     } catch (erro) {
       tratarErro(erro)
     } finally {
@@ -302,7 +328,7 @@ export function CarroForm() {
       const resposta = await atualizarCarroParcial(idCarro!, patch)
       toast('sucesso', 'Carro atualizado.')
       avisarClubesDesvinculados(resposta.data.clubesDesvinculados)
-      navigate(`/garagem/${idCarro}`)
+      voltarPara(`/garagem/${idCarro}`)
     } catch (erro) {
       tratarErro(erro)
     } finally {
@@ -314,6 +340,18 @@ export function CarroForm() {
   function avisarClubesDesvinculados(clubes: string[] | undefined) {
     if (clubes && clubes.length > 0) {
       toast('info', `O carro não atende mais ao gosto e foi desvinculado de: ${clubes.join(', ')}.`)
+    }
+  }
+
+  /** Trocar a marca limpa o modelo de outra marca; "Outra marca" já leva "Outro modelo". */
+  function escolherMarca(marca: Marca | '') {
+    setValor('marca', marca)
+    if (marca === 'OUTRA') setValor('modelo', 'OUTRO')
+    else if (
+      valores.modelo &&
+      (!marca || valores.marca === 'OUTRA' || !modeloPertenceAMarca(valores.modelo, marca))
+    ) {
+      setValor('modelo', '')
     }
   }
 
@@ -357,11 +395,6 @@ export function CarroForm() {
     <div>
       <div className="titulo-pagina">
         <h1>{ehEdicao ? 'Editar carro' : 'Cadastrar carro'}</h1>
-        {ehEdicao && (
-          <Botao variante="secundario" onClick={() => navigate(`/garagem/${idCarro}`)}>
-            ← Voltar ao detalhe
-          </Botao>
-        )}
       </div>
 
       {mensagem && <Alerta tipo="erro">{mensagem}</Alerta>}
@@ -369,21 +402,30 @@ export function CarroForm() {
       <form className="form-secao" onSubmit={ehEdicao ? aoSalvarAlteracoes : aoCriar}>
         <h2>Identificação</h2>
         <div className="form-grid">
-          <CampoTexto
+          <CampoSelect
             id="marca"
             rotulo="Marca"
             obrigatorio
+            required
+            placeholder="Selecione..."
+            ajuda='Não achou? Escolha "Outra marca".'
+            opcoes={OPCOES_MARCA}
             value={valores.marca}
             erro={errosCampos.marca}
-            onChange={(e) => setValor('marca', e.target.value)}
+            onChange={(e) => escolherMarca(e.target.value as Marca | '')}
           />
-          <CampoTexto
+          <CampoSelect
             id="modelo"
             rotulo="Modelo"
             obrigatorio
+            required
+            placeholder={valores.marca ? 'Selecione...' : 'Escolha a marca primeiro'}
+            ajuda={valores.marca ? 'Não achou? Escolha "Outro modelo".' : undefined}
+            disabled={!valores.marca}
+            opcoes={opcoesModelo(valores.marca)}
             value={valores.modelo}
             erro={errosCampos.modelo}
-            onChange={(e) => setValor('modelo', e.target.value)}
+            onChange={(e) => setValor('modelo', e.target.value as Modelo | '')}
           />
           <CampoTexto
             id="placa"
@@ -403,13 +445,16 @@ export function CarroForm() {
             erro={errosCampos.ano}
             onChange={(e) => setValor('ano', e.target.value)}
           />
-          <CampoTexto
+          <CampoSelect
             id="cor"
             rotulo="Cor"
             obrigatorio
+            required
+            placeholder="Selecione..."
+            opcoes={OPCOES_COR}
             value={valores.cor}
             erro={errosCampos.cor}
-            onChange={(e) => setValor('cor', e.target.value)}
+            onChange={(e) => setValor('cor', e.target.value as Cor | '')}
           />
         </div>
 
@@ -419,6 +464,7 @@ export function CarroForm() {
             id="carroceria"
             rotulo="Carroceria"
             obrigatorio
+            required
             placeholder="Selecione..."
             opcoes={OPCOES.carroceria}
             value={valores.carroceria}
@@ -429,6 +475,7 @@ export function CarroForm() {
             id="motor"
             rotulo="Motor"
             obrigatorio
+            required
             placeholder="Selecione..."
             opcoes={OPCOES.motor}
             value={valores.motor}
@@ -458,6 +505,7 @@ export function CarroForm() {
             id="injecao"
             rotulo="Injeção"
             obrigatorio
+            required
             placeholder="Selecione..."
             opcoes={OPCOES.injecao}
             value={valores.injecao}
@@ -468,6 +516,7 @@ export function CarroForm() {
             id="alimentacao"
             rotulo="Alimentação"
             obrigatorio
+            required
             placeholder="Selecione..."
             opcoes={OPCOES.alimentacao}
             value={valores.alimentacao}
@@ -478,6 +527,7 @@ export function CarroForm() {
             id="combustivel"
             rotulo="Combustível"
             obrigatorio
+            required
             placeholder="Selecione..."
             opcoes={OPCOES.combustivel}
             value={valores.combustivel}
@@ -488,6 +538,7 @@ export function CarroForm() {
             id="cambio"
             rotulo="Câmbio"
             obrigatorio
+            required
             placeholder="Selecione..."
             opcoes={OPCOES.cambio}
             value={valores.cambio}
@@ -498,6 +549,7 @@ export function CarroForm() {
             id="tracao"
             rotulo="Tração"
             obrigatorio
+            required
             placeholder="Selecione..."
             opcoes={OPCOES.tracao}
             value={valores.tracao}
@@ -508,6 +560,7 @@ export function CarroForm() {
             id="suspensao"
             rotulo="Suspensão"
             obrigatorio
+            required
             placeholder="Selecione..."
             opcoes={OPCOES.suspensao}
             value={valores.suspensao}
@@ -518,6 +571,7 @@ export function CarroForm() {
             id="freio"
             rotulo="Freio"
             obrigatorio
+            required
             placeholder="Selecione..."
             opcoes={OPCOES.freio}
             value={valores.freio}
@@ -528,6 +582,7 @@ export function CarroForm() {
             id="direcao"
             rotulo="Direção"
             obrigatorio
+            required
             placeholder="Selecione..."
             opcoes={OPCOES.direcao}
             value={valores.direcao}
@@ -538,6 +593,7 @@ export function CarroForm() {
             id="roda"
             rotulo="Roda"
             obrigatorio
+            required
             placeholder="Selecione..."
             opcoes={OPCOES.roda}
             value={valores.roda}
@@ -548,6 +604,7 @@ export function CarroForm() {
             id="materialRevestimentoInterno"
             rotulo="Revestimento interno"
             obrigatorio
+            required
             placeholder="Selecione..."
             opcoes={OPCOES.revestimento}
             value={valores.materialRevestimentoInterno}
@@ -616,7 +673,7 @@ export function CarroForm() {
               As fotos são salvas separadamente dos dados do carro. A primeira foto é a capa.
             </p>
             <div className="form-fotos-carrossel">
-              <CarrosselFotos fotos={original.fotosCarro} alt={`${original.marca} ${original.modelo}`} />
+              <CarrosselFotos fotos={original.fotosCarro} alt={descreverCarro(original.marca, original.modelo)} />
             </div>
             <div className="form-acoes">
               <Botao variante="secundario" onClick={abrirEditorFotos}>
@@ -631,7 +688,7 @@ export function CarroForm() {
               itens={itensFotos}
               aoMudar={setItensFotos}
               aoPreparar={setPreparandoFotos}
-              descricao={`${valores.marca} ${valores.modelo}`.trim() || 'Carro'}
+              descricao={descreverCarro(valores.marca || null, valores.modelo || null)}
             />
             <ProgressoEnvio percentual={progresso} />
           </>
@@ -648,10 +705,7 @@ export function CarroForm() {
               Salvar alterações
             </Botao>
           )}
-          <Botao
-            variante="texto"
-            onClick={() => navigate(ehEdicao ? `/garagem/${idCarro}` : '/garagem')}
-          >
+          <Botao variante="texto" onClick={voltar}>
             Cancelar
           </Botao>
         </div>
@@ -672,7 +726,7 @@ export function CarroForm() {
             itens={itensFotos}
             aoMudar={setItensFotos}
             aoPreparar={setPreparandoFotos}
-            descricao={`${original.marca} ${original.modelo}`}
+            descricao={descreverCarro(original.marca, original.modelo)}
           />
           <ProgressoEnvio percentual={progresso} />
         </Modal>

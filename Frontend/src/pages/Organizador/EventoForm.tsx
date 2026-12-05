@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { Alerta } from '../../components/Alerta'
 import { Botao } from '../../components/Botao'
 import { CampoArea, CampoTexto } from '../../components/FormField'
@@ -18,6 +18,7 @@ import {
 } from '../../components/filtroCarro'
 import { atualizarEventoParcial, buscarMeuEvento, criarEvento, salvarFotosEvento } from '../../api/eventos'
 import { useForm } from '../../hooks/useForm'
+import { useVoltar, useVoltarPara } from '../../hooks/useNavegacao'
 import { useToast } from '../../context/ToastContext'
 import type { EventoPatchDTO, EventoRegistroDTO, EventoRespostaDTO, FiltroCarroDTO } from '../../types/api'
 import { extrairErro, mensagemDoErro } from '../../utils/erros'
@@ -109,7 +110,8 @@ function formParaRegistro(v: FormEvento, filtroCarro: FiltroCarroDTO): EventoReg
  */
 export function EventoForm() {
   const { idEvento } = useParams()
-  const navigate = useNavigate()
+  const { voltar } = useVoltar()
+  const voltarPara = useVoltarPara()
   const { toast } = useToast()
   const { valores, setValor, reset, errosCampos, setErrosCampos } = useForm<FormEvento>(FORM_VAZIO)
 
@@ -232,7 +234,7 @@ export function EventoForm() {
         arquivos.length > 0 ? setProgresso(percentualDoEnvio(e)) : undefined,
       )
       toast('sucesso', 'Evento criado com sucesso!')
-      navigate(`/meus-eventos/${resposta.data.idEvento}`)
+      voltarPara(`/meus-eventos/${resposta.data.idEvento}`)
     } catch (erro) {
       tratarErro(erro)
     } finally {
@@ -290,7 +292,7 @@ export function EventoForm() {
     try {
       await atualizarEventoParcial(idEvento, patch)
       toast('sucesso', 'Evento atualizado.')
-      navigate(`/meus-eventos/${idEvento}`)
+      voltarPara(`/meus-eventos/${idEvento}`)
     } catch (erro) {
       tratarErro(erro)
     } finally {
@@ -338,11 +340,6 @@ export function EventoForm() {
     <div>
       <div className="titulo-pagina">
         <h1>{ehEdicao ? 'Editar evento' : 'Criar evento'}</h1>
-        {ehEdicao && (
-          <Botao variante="secundario" onClick={() => navigate(`/meus-eventos/${idEvento}`)}>
-            ← Voltar ao detalhe
-          </Botao>
-        )}
       </div>
 
       {mensagem && <Alerta tipo="erro">{mensagem}</Alerta>}
@@ -545,7 +542,7 @@ export function EventoForm() {
               Salvar alterações
             </Botao>
           )}
-          <Botao variante="texto" onClick={() => navigate(ehEdicao ? `/meus-eventos/${idEvento}` : '/meus-eventos')}>
+          <Botao variante="texto" onClick={voltar}>
             Cancelar
           </Botao>
         </div>

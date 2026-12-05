@@ -3,28 +3,26 @@ package carshub.com.br.backend.services.clubes;
 import carshub.com.br.backend.exceptions.RegraDeNegocioException;
 import carshub.com.br.backend.models.dtos.clubes.FiltroCarroDTO;
 import carshub.com.br.backend.models.entities.FiltroCarro;
+import carshub.com.br.backend.models.enums.carros.Marca;
+import carshub.com.br.backend.models.enums.carros.Modelo;
 
-import java.text.Normalizer;
-import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 
 /**
  * Conversao FiltroCarroDTO <-> FiltroCarro.
  *
- * Normalizacao das strings: trim, remove vazias e remove duplicadas sem
- * diferenciar maiusculas NEM acentos (mantem a primeira grafia). Os acentos
- * entram na deduplicacao porque a collation do MySQL (utf8mb4_0900_ai_ci) os
- * ignora na chave das tabelas filhas: "Citroen" e "Citroën" no mesmo filtro
- * colidiriam no banco.
+ * Marca, modelo e cor sao enums (listas Marca, Modelo e Cor), como as demais
+ * caracteristicas: o proprio Set descarta repeticoes.
  *
- * Faixa invertida (min > max) -> RegraDeNegocioException (422).
+ * Erros de regra -> RegraDeNegocioException (422):
+ *   - faixa invertida (min > max);
+ *   - modelo de uma marca que nao esta entre as marcas marcadas (com o criterio
+ *     AND, esse modelo nunca seria atendido). Sem marcas marcadas, qualquer
+ *     modelo vale; o Modelo.OUTRO vale para todas as marcas.
  */
 public final class FiltroCarroMapper {
 
@@ -50,9 +48,11 @@ public final class FiltroCarroMapper {
         validarFaixa("número de portas", dados.numeroPortasMin(), dados.numeroPortasMax());
         validarFaixa("número de assentos", dados.numeroAssentosMin(), dados.numeroAssentosMax());
 
-        substituir(filtro.getMarcas(), normalizarTextos(dados.marcas()));
-        substituir(filtro.getModelos(), normalizarTextos(dados.modelos()));
-        substituir(filtro.getCores(), normalizarTextos(dados.cores()));
+        validarModelosDasMarcas(dados.marcas(), dados.modelos());
+
+        substituir(filtro.getMarcas(), dados.marcas());
+        substituir(filtro.getModelos(), dados.modelos());
+        substituir(filtro.getCores(), dados.cores());
 
         substituir(filtro.getCarrocerias(), dados.carrocerias());
         substituir(filtro.getMotores(), dados.motores());
@@ -95,9 +95,9 @@ public final class FiltroCarroMapper {
             return null;
         }
         return new FiltroCarroDTO(
-                ordenarTextos(filtro.getMarcas()),
-                ordenarTextos(filtro.getModelos()),
-                ordenarTextos(filtro.getCores()),
+                new TreeSet<>(filtro.getMarcas()),
+                new TreeSet<>(filtro.getModelos()),
+                new TreeSet<>(filtro.getCores()),
                 new TreeSet<>(filtro.getCarrocerias()),
                 new TreeSet<>(filtro.getMotores()),
                 new TreeSet<>(filtro.getInjecoes()),
@@ -135,34 +135,31 @@ public final class FiltroCarroMapper {
         }
     }
 
+    /** Com marcas marcadas, cada modelo tem de ser de uma delas (o OUTRO serve para todas). */
+    private static void validarModelosDasMarcas(Collection<Marca> marcas, Collection<Modelo> modelos) {
+        if (marcas == null || modelos == null) {
+            return;
+        }
+        List<Marca> marcadas = marcas.stream().filter(Objects::nonNull).toList();
+        if (marcadas.isEmpty()) {
+            return;
+        }
+        List<String> foraDasMarcas = modelos.stream()
+                .filter(Objects::nonNull)
+                .filter(modelo -> marcadas.stream().noneMatch(modelo::pertenceA))
+                .distinct()
+                .map(modelo -> Modelo.descreverCarro(modelo.getMarca(), modelo))
+                .toList();
+        if (!foraDasMarcas.isEmpty()) {
+            throw new RegraDeNegocioException("Há modelo de uma marca que não está marcada no filtro: "
+                    + String.join(", ", foraDasMarcas) + ". Marque também a marca ou desmarque o modelo.");
+        }
+    }
+
     private static <T> void substituir(Set<T> destino, Collection<T> origem) {
         destino.clear();
         if (origem != null) {
-            origem.stream().filter(java.util.Objects::nonNull).forEach(destino::add);
+            origem.stream().filter(Objects::nonNull).forEach(destino::add);
         }
-    }
-
-    private static List<String> normalizarTextos(List<String> valores) {
-        if (valores == null) {
-            return List.of();
-        }
-        Map<String, String> unicos = new LinkedHashMap<>();
-        for (String valor : valores) {
-            if (valor == null || valor.isBlank()) {
-                continue;
-            }
-            String limpo = valor.trim();
-            unicos.putIfAbsent(chaveDeComparacao(limpo), limpo);
-        }
-        return new ArrayList<>(unicos.values());
-    }
-
-    private static String chaveDeComparacao(String valor) {
-        String semAcento = Normalizer.normalize(valor, Normalizer.Form.NFD).replaceAll("\\p{M}", "");
-        return semAcento.toLowerCase(Locale.ROOT);
-    }
-
-    private static List<String> ordenarTextos(Set<String> valores) {
-        return valores.stream().sorted(Comparator.comparing(v -> v.toLowerCase(Locale.ROOT))).toList();
     }
 }

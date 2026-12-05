@@ -5,10 +5,8 @@ import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
-import java.util.List;
 import java.util.Set;
 
 /**
@@ -17,18 +15,17 @@ import java.util.Set;
  * marcado (qualquer valor passa). Os limites das faixas sao os mesmos da
  * entidade Carro. Faixa invertida (min > max) -> 422 no FiltroCarroMapper.
  *
+ * Marcas, modelos e cores sao valores das listas Marca, Modelo e Cor (varios
+ * por criterio). Com marcas marcadas, os modelos tem de ser dessas marcas (ou
+ * OUTRO) -> senao 422 no FiltroCarroMapper.
+ *
  * Usado tanto na entrada quanto na resposta (na resposta, as listas vem
- * ordenadas e os campos nao marcados vem vazios/nulos).
+ * na ordem do enum e os campos nao marcados vem vazios/nulos).
  */
 public record FiltroCarroDTO(
-        @Size(max = 20, message = "Informe no máximo 20 marcas")
-        List<@Size(max = 30, message = "Cada marca pode ter no máximo 30 caracteres") String> marcas,
-
-        @Size(max = 20, message = "Informe no máximo 20 modelos")
-        List<@Size(max = 30, message = "Cada modelo pode ter no máximo 30 caracteres") String> modelos,
-
-        @Size(max = 20, message = "Informe no máximo 20 cores")
-        List<@Size(max = 20, message = "Cada cor pode ter no máximo 20 caracteres") String> cores,
+        Set<Marca> marcas,
+        Set<Modelo> modelos,
+        Set<Cor> cores,
 
         Set<TipoCarroceria> carrocerias,
         Set<TipoMotor> motores,

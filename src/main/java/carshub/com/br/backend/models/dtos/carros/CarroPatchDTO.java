@@ -8,11 +8,12 @@ import java.math.BigDecimal;
  * PUT .../{idCarro}/fotos (dados e fotos sao independentes na edicao).
  */
 public record CarroPatchDTO(
-        String marca,
-        String modelo,
+        Marca marca,
+        /** Conferido contra a marca final (a enviada ou a atual): fora dela -> 422. */
+        Modelo modelo,
         TipoCarroceria carroceria,
         Integer ano,
-        String cor,
+        Cor cor,
         Integer quantidadeCilindros,
         TipoMotor motor,
         BigDecimal litragemMotor,

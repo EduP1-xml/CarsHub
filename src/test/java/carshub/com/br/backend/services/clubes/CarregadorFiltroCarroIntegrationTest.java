@@ -30,9 +30,9 @@ class CarregadorFiltroCarroIntegrationTest extends TesteIntegracaoBase {
 
     private FiltroCarro filtroCompleto() {
         FiltroCarro filtro = new FiltroCarro();
-        filtro.getMarcas().addAll(List.of("Volkswagen", "Ford"));
-        filtro.getModelos().add("Fusca");
-        filtro.getCores().add("Azul");
+        filtro.getMarcas().addAll(List.of(Marca.VOLKSWAGEN, Marca.FORD));
+        filtro.getModelos().add(Modelo.VOLKSWAGEN_FUSCA);
+        filtro.getCores().add(Cor.AZUL);
         filtro.getCarrocerias().add(TipoCarroceria.SEDA);
         filtro.getMotores().add(TipoMotor.BOXER);
         filtro.getInjecoes().add(TipoInjecao.CARBURADO);
@@ -76,9 +76,9 @@ class CarregadorFiltroCarroIntegrationTest extends TesteIntegracaoBase {
         assertThat(filtros).hasSize(2).doesNotContainKey(inexistente);
 
         FiltroCarro lido = filtros.get(completo.getId());
-        assertThat(lido.getMarcas()).containsExactlyInAnyOrder("Volkswagen", "Ford");
-        assertThat(lido.getModelos()).containsExactly("Fusca");
-        assertThat(lido.getCores()).containsExactly("Azul");
+        assertThat(lido.getMarcas()).containsExactlyInAnyOrder(Marca.VOLKSWAGEN, Marca.FORD);
+        assertThat(lido.getModelos()).containsExactly(Modelo.VOLKSWAGEN_FUSCA);
+        assertThat(lido.getCores()).containsExactly(Cor.AZUL);
         assertThat(lido.getCarrocerias()).containsExactly(TipoCarroceria.SEDA);
         assertThat(lido.getMotores()).containsExactly(TipoMotor.BOXER);
         assertThat(lido.getInjecoes()).containsExactly(TipoInjecao.CARBURADO);

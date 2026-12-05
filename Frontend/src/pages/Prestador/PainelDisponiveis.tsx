@@ -16,7 +16,7 @@ import { useLocalizacaoPerfil } from '../../hooks/useLocalizacaoPerfil'
 import { usePaginacao } from '../../hooks/usePaginacao'
 import type { ServicoDisponivelDTO } from '../../types/api'
 import { lerCoordenada, propsCampoCoordenada, validarParCoordenadas } from '../../utils/coordenadas'
-import { LABEL_SERVICOS_OFERTADOS } from '../../utils/enums'
+import { LABEL_SERVICOS_OFERTADOS, LABEL_STATUS_SERVICO } from '../../utils/enums'
 import { formatarDistancia, formatarMoeda } from '../../utils/formatadores'
 import { extrairErro, mensagemDoErro } from '../../utils/erros'
 
@@ -168,7 +168,7 @@ export function PainelDisponiveis({ prefixo }: { prefixo: PrefixoChamado }) {
         latitude: lerCoordenada(propostaLat),
         longitude: lerCoordenada(propostaLong),
       })
-      toast('sucesso', `Proposta enviada! Status do chamado: ${resposta.data.status}.`)
+      toast('sucesso', `Proposta enviada! Situação do chamado: ${LABEL_STATUS_SERVICO[resposta.data.status] ?? resposta.data.status}.`)
       setPropondoPara(null)
       setValorProposto('')
       setPropostaLat('')

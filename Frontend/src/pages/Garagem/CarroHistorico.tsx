@@ -1,4 +1,4 @@
-import { Link, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { Alerta } from '../../components/Alerta'
 import { EstadoVazio } from '../../components/EstadoVazio'
 import { LoadingPagina } from '../../components/Loading'
@@ -28,9 +28,6 @@ export function CarroHistorico() {
     <div>
       <div className="titulo-pagina">
         <h1>Histórico do veículo</h1>
-        <Link to={`/garagem/${idCarro}`} className="botao botao-secundario" style={{ textDecoration: 'none' }}>
-          ← Voltar ao carro
-        </Link>
       </div>
 
       {carregando && <LoadingPagina rotulo="Carregando histórico..." />}

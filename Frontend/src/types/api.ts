@@ -5,6 +5,10 @@
 // ============================================================================
 
 // ---------- Enums (valores exatos do JSON) ----------
+// Marca, modelo e cor do carro: catálogo em utils/catalogoCarro.ts (espelho dos enums Java).
+import type { Cor, Marca, Modelo } from '../utils/catalogoCarro'
+export type { Cor, Marca, Modelo }
+
 export type TipoUsuario = 'ENTUSIASTA' | 'COLECIONADOR' | 'ORGANIZADOR_EVENTO' | 'PRESTADOR_SERVICO'
 export type TipoPrestadorServico = 'MECANICO' | 'GUINCHO'
 export type TipoServico = 'MECANICO' | 'GUINCHO'
@@ -193,11 +197,11 @@ export interface LatitudeLongitudeDTO {
 
 // ---------- Carros ----------
 export interface CarroRegistroDTO {
-  marca: string
-  modelo: string
+  marca: Marca
+  modelo: Modelo
   carroceria: TipoCarroceria
   ano: number
-  cor: string
+  cor: Cor
   quantidadeCilindros: number
   motor: TipoMotor
   litragemMotor: number
@@ -223,11 +227,11 @@ export interface CarroRegistroDTO {
 }
 
 export interface CarroPatchDTO {
-  marca?: string
-  modelo?: string
+  marca?: Marca
+  modelo?: Modelo
   carroceria?: TipoCarroceria
   ano?: number
-  cor?: string
+  cor?: Cor
   quantidadeCilindros?: number
   motor?: TipoMotor
   litragemMotor?: number
@@ -253,13 +257,13 @@ export interface CarroPatchDTO {
 
 export interface CarroRespostaDTO {
   idCarro: string
-  marca: string
-  modelo: string
+  marca: Marca
+  modelo: Modelo
   placa: string
   nomeProprietario: string
   carroceria: TipoCarroceria
   ano: number
-  cor: string
+  cor: Cor
   quantidadeCilindros: number
   motor: TipoMotor
   litragemMotor: number
@@ -382,7 +386,7 @@ export interface InscricaoResponseDTO {
   idInscricao: string
   nomeEvento: string
   nomeEntusiasta: string
-  carroVinculado: string // "marca modelo (PLACA)" ou "Sem veículo vinculado"
+  carroVinculado: string // "Volkswagen Gol (PLACA)" ou "Sem veículo vinculado"
   status: StatusInscricao
   dataInscricao: string
 }
@@ -532,9 +536,10 @@ export interface HistoricoManutencaoResponseDTO {
  * sem pontas = critério não marcado (qualquer valor passa).
  */
 export interface FiltroCarroDTO {
-  marcas?: string[] | null
-  modelos?: string[] | null
-  cores?: string[] | null
+  marcas?: Marca[] | null
+  /** Cada modelo precisa ser de uma marca marcada (o OUTRO vale para qualquer uma). */
+  modelos?: Modelo[] | null
+  cores?: Cor[] | null
   carrocerias?: TipoCarroceria[] | null
   motores?: TipoMotor[] | null
   injecoes?: TipoInjecao[] | null
@@ -589,10 +594,10 @@ export interface ClubeRespostaDTO {
 
 export interface CarroVinculadoResumoDTO {
   idCarro: string
-  marca: string
-  modelo: string
+  marca: Marca
+  modelo: Modelo
   ano: number
-  cor: string
+  cor: Cor
   fotoCapa: string | null
 }
 
@@ -608,10 +613,10 @@ export interface MembroClubeRespostaDTO {
 
 export interface CarroCompativelDTO {
   idCarro: string
-  marca: string
-  modelo: string
+  marca: Marca
+  modelo: Modelo
   ano: number
-  cor: string
+  cor: Cor
   fotoCapa: string | null
   vinculado: boolean
 }

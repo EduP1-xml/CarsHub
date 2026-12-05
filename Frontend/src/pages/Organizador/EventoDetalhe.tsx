@@ -1,6 +1,6 @@
 import { FiltroCarroResumo } from '../../components/FiltroCarroResumo'
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { Alerta } from '../../components/Alerta'
 import { Botao } from '../../components/Botao'
 import { CarrosselFotos } from '../../components/CarrosselFotos'
@@ -10,6 +10,7 @@ import { Modal } from '../../components/Modal'
 import { BadgeStatusEvento } from '../../components/BadgeStatus'
 import { alterarStatusEvento, buscarMeuEvento, excluirEvento } from '../../api/eventos'
 import { useToast } from '../../context/ToastContext'
+import { useVoltarPara } from '../../hooks/useNavegacao'
 import type { EventoRespostaDTO, StatusEvento } from '../../types/api'
 import { LABEL_STATUS_EVENTO } from '../../utils/enums'
 import { formatarCep, formatarDataHora, formatarMoeda } from '../../utils/formatadores'
@@ -24,7 +25,7 @@ const STATUS_EVENTO: StatusEvento[] = ['ATIVO', 'ESPERA', 'INATIVO', 'CANCELADO'
  */
 export function EventoDetalhe() {
   const { idEvento = '' } = useParams()
-  const navigate = useNavigate()
+  const voltarPara = useVoltarPara()
   const { toast } = useToast()
 
   const [evento, setEvento] = useState<EventoRespostaDTO | null>(null)
@@ -72,7 +73,7 @@ export function EventoDetalhe() {
     try {
       await excluirEvento(idEvento)
       toast('sucesso', 'Evento excluído.')
-      navigate('/meus-eventos')
+      voltarPara('/meus-eventos')
     } catch (e) {
       const normalizado = extrairErro(e)
       if (normalizado.status === 409) {

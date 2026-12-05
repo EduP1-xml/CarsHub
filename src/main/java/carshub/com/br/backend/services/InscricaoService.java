@@ -10,6 +10,7 @@ import carshub.com.br.backend.models.entities.Carro;
 import carshub.com.br.backend.models.entities.Entusiasta;
 import carshub.com.br.backend.models.entities.Evento;
 import carshub.com.br.backend.models.entities.Inscricao;
+import carshub.com.br.backend.models.enums.carros.Modelo;
 import carshub.com.br.backend.models.enums.eventos.StatusEvento;
 import carshub.com.br.backend.models.enums.inscricoes.StatusInscricao;
 import carshub.com.br.backend.repositories.CarroRepository;
@@ -105,7 +106,7 @@ public class InscricaoService {
 
     private InscricaoResponseDTO mapearParaDTO(Inscricao inscricao) {
         String infoCarro = inscricao.getCarro() != null 
-                ? inscricao.getCarro().getMarca() + " " + inscricao.getCarro().getModelo() + " (" + inscricao.getCarro().getPlaca() + ")" 
+                ? Modelo.descreverCarro(inscricao.getCarro().getMarca(), inscricao.getCarro().getModelo()) + " (" + inscricao.getCarro().getPlaca() + ")" 
                 : "Sem veículo vinculado";
 
         return new InscricaoResponseDTO(

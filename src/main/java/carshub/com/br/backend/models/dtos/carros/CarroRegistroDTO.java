@@ -11,11 +11,12 @@ import java.math.BigDecimal;
  * pelo endpoint proprio PUT .../{idCarro}/fotos. Nenhuma URL externa entra.
  */
 public record CarroRegistroDTO(
-        @NotBlank(message = "A marca é obrigatória") String marca,
-        @NotBlank(message = "O modelo é obrigatório") String modelo,
+        @NotNull(message = "A marca é obrigatória") Marca marca,
+        /** Modelo da marca escolhida (ou OUTRO); outra combinacao -> 422 no CarroService. */
+        @NotNull(message = "O modelo é obrigatório") Modelo modelo,
         @NotNull TipoCarroceria carroceria,
         @NotNull @Min(1886) Integer ano,
-        @NotBlank String cor,
+        @NotNull(message = "A cor é obrigatória") Cor cor,
         @NotNull @Min(1) @Max(16) Integer quantidadeCilindros,
         @NotNull TipoMotor motor,
         @NotNull @DecimalMin("0.049") @DecimalMax("15.000") BigDecimal litragemMotor,

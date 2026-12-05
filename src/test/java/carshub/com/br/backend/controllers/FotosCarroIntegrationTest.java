@@ -49,7 +49,7 @@ class FotosCarroIntegrationTest extends TesteIntegracaoBase {
 
     private String corpoCarro(String placa) {
         return """
-                {"marca":"Volkswagen","modelo":"Gol","carroceria":"HATCH","ano":2015,"cor":"Prata",
+                {"marca":"VOLKSWAGEN","modelo":"VOLKSWAGEN_GOL","carroceria":"HATCH","ano":2015,"cor":"PRATA",
                  "quantidadeCilindros":4,"motor":"LINHA","litragemMotor":1.6,"injecao":"ELETRONICA",
                  "alimentacao":"ASPIRADO","combustivel":"FLEX","cambio":"MANUAL","tracao":"DIANTEIRA",
                  "suspensao":"FIXA","freio":"DISCO","direcao":"HIDRAULICA","roda":"LIGA_LEVE","aro":15,
@@ -292,10 +292,10 @@ class FotosCarroIntegrationTest extends TesteIntegracaoBase {
         CarroComFotos carro = criarComFotos(dono, 2);
 
         mockMvc.perform(patch(BASE + "/{id}", carro.id()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"cor\":\"Verde\"}")
+                        .content("{\"cor\":\"VERDE\"}")
                         .with(csrfToken()).header("Authorization", tokenDe(dono)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.cor").value("Verde"));
+                .andExpect(jsonPath("$.cor").value("VERDE"));
         assertThat(fotosNoDetalhe(dono, carro.id())).containsExactlyElementsOf(carro.fotos());
     }
 

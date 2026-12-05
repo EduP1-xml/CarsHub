@@ -1,5 +1,6 @@
 import { NavLink, useNavigate } from 'react-router-dom'
 import { ehColecionador, ehGuincho, ehMecanico, ehOrganizador, useAuth } from '../context/AuthContext'
+import { NOVA_NAVEGACAO } from '../hooks/useNavegacao'
 import { LABEL_TIPO_PRESTADOR, LABEL_TIPO_USUARIO } from '../utils/enums'
 
 function classeLink({ isActive }: { isActive: boolean }): string {
@@ -18,7 +19,8 @@ export function NavBar() {
 
   function sair() {
     logout()
-    navigate('/login')
+    // As telas de antes de sair deixam de valer para a seta de voltar.
+    navigate('/login', { state: NOVA_NAVEGACAO })
   }
 
   // Destino da marca: convidado → catálogo público; logado → home do próprio perfil.

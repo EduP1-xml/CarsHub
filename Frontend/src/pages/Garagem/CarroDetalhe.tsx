@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { Alerta } from '../../components/Alerta'
 import { Botao } from '../../components/Botao'
 import { CarrosselFotos } from '../../components/CarrosselFotos'
@@ -8,7 +8,9 @@ import { Modal } from '../../components/Modal'
 import { buscarCarro, listarCarros, removerCarro } from '../../api/carros'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
+import { useVoltarPara } from '../../hooks/useNavegacao'
 import type { CarroRespostaDTO } from '../../types/api'
+import { descreverCarro, rotuloCor } from '../../utils/catalogoCarro'
 import {
   LABEL_ALIMENTACAO,
   LABEL_CAMBIO,
@@ -32,7 +34,7 @@ function SimNao(valor: boolean): string {
 /** F13 — detalhe COMPLETO do carro (todos os campos + fotosCarro — URLs vindas do backend). */
 export function CarroDetalhe() {
   const { idCarro = '' } = useParams()
-  const navigate = useNavigate()
+  const voltarPara = useVoltarPara()
   const { atualizarSessaoLocal } = useAuth()
   const { toast } = useToast()
   const [carro, setCarro] = useState<CarroRespostaDTO | null>(null)
@@ -73,7 +75,7 @@ export function CarroDetalhe() {
         toast('info', 'Sua garagem ficou vazia: você voltou a ser Entusiasta.')
       }
       toast('sucesso', 'Carro removido da garagem.')
-      navigate('/garagem')
+      voltarPara('/garagem')
     } catch (e) {
       setMensagem(mensagemDoErro(e))
       setConfirmando(false)
@@ -96,12 +98,12 @@ export function CarroDetalhe() {
   }
 
   const linhas: [string, string][] = [
-    ['Marca / Modelo', `${carro.marca} ${carro.modelo}`],
+    ['Marca / Modelo', descreverCarro(carro.marca, carro.modelo)],
     ['Placa', carro.placa],
     ['Proprietário', carro.nomeProprietario],
     ['Carroceria', LABEL_CARROCERIA[carro.carroceria]],
     ['Ano', String(carro.ano)],
-    ['Cor', carro.cor],
+    ['Cor', rotuloCor(carro.cor)],
     ['Cilindros', String(carro.quantidadeCilindros)],
     ['Motor', LABEL_MOTOR[carro.motor]],
     ['Litragem', String(carro.litragemMotor)],
@@ -127,9 +129,7 @@ export function CarroDetalhe() {
   return (
     <div>
       <div className="titulo-pagina">
-        <h1>
-          {carro.marca} {carro.modelo}
-        </h1>
+        <h1>{descreverCarro(carro.marca, carro.modelo)}</h1>
         <div className="botoes-inline">
           <Link to={`/garagem/${carro.idCarro}/editar`} className="botao botao-secundario" style={{ textDecoration: 'none' }}>
             Editar
@@ -164,7 +164,7 @@ export function CarroDetalhe() {
           <div className="detalhe-carro-fotos">
             <CarrosselFotos
               fotos={carro.fotosCarro}
-              alt={`${carro.marca} ${carro.modelo}`}
+              alt={descreverCarro(carro.marca, carro.modelo)}
               abrirEmNovaAba
             />
           </div>
@@ -181,7 +181,7 @@ export function CarroDetalhe() {
         aoFechar={() => setConfirmando(false)}
       >
         <p>
-          Excluir <strong>{carro.marca} {carro.modelo}</strong> ({carro.placa})? Se for o seu último carro, você
+          Excluir <strong>{descreverCarro(carro.marca, carro.modelo)}</strong> ({carro.placa})? Se for o seu último carro, você
           voltará a ser Entusiasta.
         </p>
       </Modal>

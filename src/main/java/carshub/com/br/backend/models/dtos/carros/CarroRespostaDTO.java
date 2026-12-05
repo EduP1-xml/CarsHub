@@ -13,13 +13,13 @@ import java.util.UUID;
  */
 public record CarroRespostaDTO(
         UUID idCarro,
-        String marca,
-        String modelo,
+        Marca marca,
+        Modelo modelo,
         String placa,
         String nomeProprietario,
         TipoCarroceria carroceria,
         Integer ano,
-        String cor,
+        Cor cor,
         Integer quantidadeCilindros,
         TipoMotor motor,
         BigDecimal litragemMotor,

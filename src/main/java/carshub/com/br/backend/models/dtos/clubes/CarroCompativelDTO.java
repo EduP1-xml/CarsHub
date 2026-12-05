@@ -1,5 +1,9 @@
 package carshub.com.br.backend.models.dtos.clubes;
 
+import carshub.com.br.backend.models.enums.carros.Cor;
+import carshub.com.br.backend.models.enums.carros.Marca;
+import carshub.com.br.backend.models.enums.carros.Modelo;
+
 import java.util.UUID;
 
 /**
@@ -8,10 +12,10 @@ import java.util.UUID;
  */
 public record CarroCompativelDTO(
         UUID idCarro,
-        String marca,
-        String modelo,
+        Marca marca,
+        Modelo modelo,
         Integer ano,
-        String cor,
+        Cor cor,
         String fotoCapa,
         boolean vinculado
 ) {}

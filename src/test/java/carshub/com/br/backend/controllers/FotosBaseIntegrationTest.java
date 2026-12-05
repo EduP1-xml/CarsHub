@@ -43,7 +43,7 @@ class FotosBaseIntegrationTest extends TesteIntegracaoBase {
 
     private String corpoCarro(String placa) {
         return """
-                {"marca":"Volkswagen","modelo":"Gol","carroceria":"HATCH","ano":2015,"cor":"Prata",
+                {"marca":"VOLKSWAGEN","modelo":"VOLKSWAGEN_GOL","carroceria":"HATCH","ano":2015,"cor":"PRATA",
                  "quantidadeCilindros":4,"motor":"LINHA","litragemMotor":1.6,"injecao":"ELETRONICA",
                  "alimentacao":"ASPIRADO","combustivel":"FLEX","cambio":"MANUAL","tracao":"DIANTEIRA",
                  "suspensao":"FIXA","freio":"DISCO","direcao":"HIDRAULICA","roda":"LIGA_LEVE","aro":15,
@@ -105,8 +105,8 @@ class FotosBaseIntegrationTest extends TesteIntegracaoBase {
     @DisplayName("parte \"dados\" acima do teto -> 413 com mensagem generica")
     void dadosDoMultipartAcimaDoLimite413() throws Exception {
         Entusiasta entusiasta = novoColecionador("dados");
-        String corpoGigante = corpoCarro(placaUnico()).replace("\"cor\":\"Prata\"",
-                "\"cor\":\"Prata\",\"lixo\":\"" + "x".repeat(70_000) + "\"");
+        String corpoGigante = corpoCarro(placaUnico()).replace("\"cor\":\"PRATA\"",
+                "\"cor\":\"PRATA\",\"lixo\":\"" + "x".repeat(70_000) + "\"");
 
         mockMvc.perform(multipart(CARROS).file(dados(corpoGigante))
                         .with(csrfToken()).header("Authorization", tokenDe(entusiasta)))

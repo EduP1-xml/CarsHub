@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { Alerta } from '../../components/Alerta'
 import { Botao } from '../../components/Botao'
 import { CampoTexto } from '../../components/FormField'
 import { reenviarCodigo, verificarRegistro } from '../../api/auth'
 import { useCountdown } from '../../hooks/useCountdown'
+import { useVoltarPara } from '../../hooks/useNavegacao'
 import { useToast } from '../../context/ToastContext'
 import { mensagemDoErro } from '../../utils/erros'
 import { apenasDigitosCodigo } from '../../utils/validacoes'
@@ -18,7 +19,7 @@ import { apenasDigitosCodigo } from '../../utils/validacoes'
  * (ContaNaoVerificadaTask), o backend responde 404 e a mensagem aparece aqui.
  */
 export function ConfirmarCodigo() {
-  const navigate = useNavigate()
+  const voltarPara = useVoltarPara()
   const { toast } = useToast()
   const [email, setEmail] = useState('')
   const [codigo, setCodigo] = useState('')
@@ -36,7 +37,7 @@ export function ConfirmarCodigo() {
     try {
       await verificarRegistro({ email: email.trim(), codigo })
       toast('sucesso', 'E-mail verificado com sucesso. Você já pode fazer login no CarsHub.')
-      navigate('/login')
+      voltarPara('/login')
     } catch (erro) {
       setMensagem(mensagemDoErro(erro))
     } finally {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { Alerta } from '../../components/Alerta'
 import { Botao } from '../../components/Botao'
 import { CarrosselFotos } from '../../components/CarrosselFotos'
@@ -10,7 +10,10 @@ import { listarCarros } from '../../api/carros'
 import { inscreverEmEvento } from '../../api/inscricoes'
 import { ehColecionador, useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
+import { useVoltar } from '../../hooks/useNavegacao'
 import type { CarroRespostaDTO, CatalogoEventoResponseDTO } from '../../types/api'
+import { descreverCarro } from '../../utils/catalogoCarro'
+import { LABEL_STATUS_INSCRICAO } from '../../utils/enums'
 import { formatarCep, formatarDataHora, formatarMoeda } from '../../utils/formatadores'
 import { extrairErro, mensagemDoErro } from '../../utils/erros'
 
@@ -21,7 +24,7 @@ import { extrairErro, mensagemDoErro } from '../../utils/erros'
  */
 export function CatalogoDetalhe() {
   const { idEvento = '' } = useParams()
-  const navigate = useNavigate()
+  const { voltar } = useVoltar()
   const { usuario, autenticado } = useAuth()
   const { toast } = useToast()
 
@@ -69,7 +72,7 @@ export function CatalogoDetalhe() {
       const resposta = await inscreverEmEvento(idEvento, {
         idCarro: idCarroSelecionado || null,
       })
-      toast('sucesso', `Inscrição confirmada! Status: ${resposta.data.status}`)
+      toast('sucesso', `Inscrição confirmada! Situação: ${LABEL_STATUS_INSCRICAO[resposta.data.status] ?? resposta.data.status}`)
       await carregar()
       setMensagem(
         `Inscrição realizada com sucesso.${resposta.data.carroVinculado ? ` Veículo vinculado: ${resposta.data.carroVinculado}.` : ''}`,
@@ -164,9 +167,18 @@ export function CatalogoDetalhe() {
         {mensagem && <Alerta tipo={mensagem.startsWith('Inscrição') ? 'sucesso' : 'erro'}>{mensagem}</Alerta>}
 
         {!autenticado && (
-          <p>
-            Crie a sua conta para se inscrever: <Link to="/cadastro">Cadastrar-se</Link>
-          </p>
+          <>
+            {/* Depois do login, volta para este evento (Login lê "de"). */}
+            <p>
+              Faça login em sua conta para se inscrever:{' '}
+              <Link to="/login" state={{ de: `/eventos/${idEvento}` }}>
+                Entrar
+              </Link>
+            </p>
+            <p>
+              Crie a sua conta para se inscrever: <Link to="/cadastro">Cadastrar-se</Link>
+            </p>
+          </>
         )}
 
         {autenticado && !podeInscrever && (
@@ -189,7 +201,7 @@ export function CatalogoDetalhe() {
                 placeholder="Sem veículo vinculado"
                 opcoes={carros.map((carro) => ({
                   valor: carro.idCarro,
-                  rotulo: `${carro.marca} ${carro.modelo} (${carro.placa})`,
+                  rotulo: `${descreverCarro(carro.marca, carro.modelo)} (${carro.placa})`,
                 }))}
                 value={idCarroSelecionado}
                 onChange={(e) => setIdCarroSelecionado(e.target.value)}
@@ -199,7 +211,7 @@ export function CatalogoDetalhe() {
               <Botao onClick={aoInscrever} carregando={inscrevendo} disabled={semVagas}>
                 Inscrever-se
               </Botao>
-              <Botao variante="secundario" onClick={() => navigate('/eventos')}>
+              <Botao variante="secundario" onClick={voltar}>
                 Voltar
               </Botao>
             </div>

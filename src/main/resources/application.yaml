@@ -137,3 +137,10 @@ app:
 
 frontend:
   url: ${FRONTEND_URL}
+
+# Data e hora dos logs no padrao brasileiro (dd/MM/aaaa). O horario e o do fuso
+# do servidor (America/Sao_Paulo no Docker). A API continua trafegando datas em
+# ISO (aaaa-MM-ddTHH:mm:ss): e formato de maquina, que o frontend exibe em dd/MM/aaaa.
+logging:
+  pattern:
+    dateformat: "dd/MM/yyyy HH:mm:ss.SSS"

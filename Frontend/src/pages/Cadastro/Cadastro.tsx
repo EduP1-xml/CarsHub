@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import type { TipoPrestadorServico, TipoUsuario } from '../../types/api'
 import { useToast } from '../../context/ToastContext'
+import { useVoltarPara } from '../../hooks/useNavegacao'
 import { Etapa1 } from './Etapa1'
 import { Etapa2 } from './Etapa2'
 import { Etapa3 } from './Etapa3'
@@ -15,7 +16,7 @@ const ROTULOS = ['Dados da conta', 'Dados do perfil', 'Verificação do e-mail']
  *  3) código de 6 dígitos (10 min) com reenvio (cooldown 60 s).
  */
 export function Cadastro() {
-  const navigate = useNavigate()
+  const voltarPara = useVoltarPara()
   const { toast } = useToast()
   const [etapa, setEtapa] = useState(1)
   const [email, setEmail] = useState('')
@@ -31,7 +32,7 @@ export function Cadastro() {
 
   function aoConcluirEtapa3() {
     toast('sucesso', 'E-mail verificado com sucesso. Você já pode fazer login no CarsHub.')
-    navigate('/login')
+    voltarPara('/login')
   }
 
   return (

@@ -19,6 +19,7 @@ import carshub.com.br.backend.models.entities.Entusiasta;
 import carshub.com.br.backend.models.entities.Mecanico;
 import carshub.com.br.backend.models.entities.servicos.EnderecoOcorrencia;
 import carshub.com.br.backend.models.entities.servicos.ServicoMecanico;
+import carshub.com.br.backend.models.enums.carros.Modelo;
 import carshub.com.br.backend.models.enums.mecanicos.ServicosOfertados;
 import carshub.com.br.backend.models.enums.servicos.StatusServico;
 import carshub.com.br.backend.models.enums.tiposUsuarios.TipoPrestadorServico;
@@ -534,7 +535,7 @@ public class ServicoMecanicoService {
         LocalizacaoGeocodificadaDTO localizacao = resolverLocalizacao(
                 dados.latitude(), dados.longitude(), null,
                 mecanico.getLatitude(), mecanico.getLongitude(),
-                "Atualize a sua localização (ou informe latitude e longitude na requisição) para enviar propostas.");
+                "Para enviar propostas, cadastre a sua localização em Perfil > Localização (botão \"Salvar localização\") ou preencha os campos \"Sua latitude\" e \"Sua longitude\" na proposta.");
 
         atualizarLocalizacaoDoPerfilDoMecanico(mecanico, localizacao);
 
@@ -1380,7 +1381,7 @@ public class ServicoMecanicoService {
     }
 
     private String descreverCarro(Carro carro) {
-        return carro.getMarca() + " " + carro.getModelo() + " (" + carro.getPlaca() + ")";
+        return Modelo.descreverCarro(carro.getMarca(), carro.getModelo()) + " (" + carro.getPlaca() + ")";
     }
 
     // ==================================================================

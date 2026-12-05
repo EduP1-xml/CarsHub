@@ -24,15 +24,22 @@ public class Carro {
     @Column(name = "id_Carro", updatable = false, nullable = false)
     private UUID id;
 
-    @NotBlank(message = "A marca é obrigatória")
-    @Size(max = 30)
-    @Column(name = "marca_Carro", length = 30, nullable = false)
-    private String marca;
+    /*
+     * Marca, modelo e cor: listas fechadas (enums Marca, Modelo e Cor). A coluna
+     * fica VARCHAR (columnDefinition) e nao ENUM do MySQL, para que novos valores
+     * entrem so com uma constante nova no codigo, sem alterar o banco. Valores
+     * antigos (texto digitado) sao convertidos na subida por MigracaoCatalogoCarro.
+     */
+    @NotNull(message = "A marca é obrigatória")
+    @Enumerated(EnumType.STRING)
+    @Column(name = "marca_Carro", nullable = false, columnDefinition = "varchar(30)")
+    private Marca marca;
 
-    @NotBlank(message = "O modelo é obrigatório")
-    @Size(max = 30) //definir um valores para texto(tem atributo para validar mínimo e máximo) validado na compilação do código
-    @Column(name = "modelo_Carro", length = 30, nullable = false)
-    private String modelo;
+    /** Sempre um modelo da marca escolhida (ou Modelo.OUTRO) — conferido no CarroService. */
+    @NotNull(message = "O modelo é obrigatório")
+    @Enumerated(EnumType.STRING)
+    @Column(name = "modelo_Carro", nullable = false, columnDefinition = "varchar(30)")
+    private Modelo modelo;
 
     @NotNull
     @Enumerated(EnumType.STRING)
@@ -44,10 +51,10 @@ public class Carro {
     @Column(name = "ano_Carro", length = 4, nullable = false)
     private Integer ano;
 
-    @NotBlank(message = "A cor é obrigatório")
-    @Size(max = 20)
-    @Column(name = "cor_Carro", length = 20, nullable = false)
-    private String cor;
+    @NotNull(message = "A cor é obrigatória")
+    @Enumerated(EnumType.STRING)
+    @Column(name = "cor_Carro", nullable = false, columnDefinition = "varchar(20)")
+    private Cor cor;
 
     @NotNull(message = "O número de cilindros é obrigatório")
     @Min(value = 1, message = "O número mínimo de portas é 1")

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import {
   detalharClube,
   excluirClube,
@@ -20,6 +20,7 @@ import { Modal } from '../../components/Modal'
 import { Paginacao } from '../../components/Paginacao'
 import { ehColecionador, useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
+import { useVoltarPara } from '../../hooks/useNavegacao'
 import { usePaginacao } from '../../hooks/usePaginacao'
 import type {
   CarroRespostaDTO,
@@ -27,6 +28,7 @@ import type {
   ClubeRespostaDTO,
   MembroClubeRespostaDTO,
 } from '../../types/api'
+import { descreverCarro, rotuloCor } from '../../utils/catalogoCarro'
 import { LABEL_CARROCERIA } from '../../utils/enums'
 import { formatarData } from '../../utils/formatadores'
 import { mensagemDoErro } from '../../utils/erros'
@@ -48,7 +50,7 @@ type Confirmacao =
  */
 export function ClubeDetalhe() {
   const { idClube = '' } = useParams()
-  const navigate = useNavigate()
+  const voltarPara = useVoltarPara()
   const { toast } = useToast()
 
   const [clube, setClube] = useState<ClubeRespostaDTO | null>(null)
@@ -92,7 +94,7 @@ export function ClubeDetalhe() {
       } else if (confirmacao.tipo === 'excluir') {
         await excluirClube(clube.idClube)
         toast('sucesso', 'Clube excluído.')
-        navigate('/clubes')
+        voltarPara('/clubes')
         return
       } else if (confirmacao.tipo === 'remover') {
         await removerMembro(clube.idClube, confirmacao.membro.idEntusiasta)
@@ -303,7 +305,7 @@ function AbaMembros({
                 <div className="chips" style={{ marginTop: 6 }}>
                   {membro.carrosVinculados.map((carro) => (
                     <span key={carro.idCarro} className="chip">
-                      {carro.marca} {carro.modelo} ({carro.ano})
+                      {descreverCarro(carro.marca, carro.modelo)} ({carro.ano})
                     </span>
                   ))}
                 </div>
@@ -352,11 +354,9 @@ function AbaCarros({ clube, versao, aoMudar }: { clube: ClubeRespostaDTO; versao
         <article key={carro.idCarro} className="card">
           <div className="card-cabecalho">
             <div>
-              <h2 className="card-titulo">
-                {carro.marca} {carro.modelo}
-              </h2>
+              <h2 className="card-titulo">{descreverCarro(carro.marca, carro.modelo)}</h2>
               <p className="card-subtitulo">
-                {carro.ano} · {carro.cor} · {LABEL_CARROCERIA[carro.carroceria]}
+                {carro.ano} · {rotuloCor(carro.cor)} · {LABEL_CARROCERIA[carro.carroceria]}
               </p>
             </div>
           </div>
@@ -368,7 +368,7 @@ function AbaCarros({ clube, versao, aoMudar }: { clube: ClubeRespostaDTO; versao
               </div>
             </div>
             <div className="card-fotos-carro">
-              <CarrosselFotos fotos={carro.fotosCarro.filter(Boolean)} alt={`${carro.marca} ${carro.modelo}`} />
+              <CarrosselFotos fotos={carro.fotosCarro.filter(Boolean)} alt={descreverCarro(carro.marca, carro.modelo)} />
             </div>
           </div>
         </article>

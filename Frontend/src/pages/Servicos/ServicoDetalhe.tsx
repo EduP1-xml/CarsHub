@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { Alerta } from '../../components/Alerta'
 import { Botao } from '../../components/Botao'
 import { EstadoVazio } from '../../components/EstadoVazio'
@@ -29,6 +29,7 @@ import {
   rejeitarProposta,
   type PrefixoChamado,
 } from '../../api/servicos'
+import { useVoltarPara } from '../../hooks/useNavegacao'
 import { usePaginacao } from '../../hooks/usePaginacao'
 import { useToast } from '../../context/ToastContext'
 import type { PrestadorCompativelDTO, ServicoRespostaDTO } from '../../types/api'
@@ -48,7 +49,7 @@ import { mensagemDoErro } from '../../utils/erros'
  */
 export function ServicoDetalhe() {
   const { prefixo = 'mecanicos', idServico = '' } = useParams()
-  const navigate = useNavigate()
+  const voltarPara = useVoltarPara()
   const { toast } = useToast()
 
   const [servico, setServico] = useState<ServicoRespostaDTO | null>(null)
@@ -114,7 +115,7 @@ export function ServicoDetalhe() {
     try {
       await cancelarChamado(prefixoTipado, idServico)
       toast('sucesso', 'Solicitação cancelada.')
-      navigate('/servicos')
+      voltarPara('/servicos')
     } catch (e) {
       setMensagemAcao(mensagemDoErro(e))
       setConfirmandoCancelar(false)

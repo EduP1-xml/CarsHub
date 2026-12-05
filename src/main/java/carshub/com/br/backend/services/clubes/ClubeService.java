@@ -20,6 +20,9 @@ import carshub.com.br.backend.models.entities.Entusiasta;
 import carshub.com.br.backend.models.entities.FiltroCarro;
 import carshub.com.br.backend.models.entities.MembroClube;
 import carshub.com.br.backend.models.entities.MembroClubeId;
+import carshub.com.br.backend.models.enums.carros.Cor;
+import carshub.com.br.backend.models.enums.carros.Marca;
+import carshub.com.br.backend.models.enums.carros.Modelo;
 import carshub.com.br.backend.models.enums.eventos.StatusEvento;
 import carshub.com.br.backend.repositories.CarroRepository;
 import carshub.com.br.backend.repositories.ClubeRepository;
@@ -279,8 +282,8 @@ public class ClubeService {
         for (Object[] linha : linhasCarros) {
             UUID idCarro = (UUID) linha[1];
             carrosPorMembro.computeIfAbsent((UUID) linha[0], id -> new ArrayList<>())
-                    .add(new CarroVinculadoResumoDTO(idCarro, (String) linha[2], (String) linha[3],
-                            (Integer) linha[4], (String) linha[5], fotoCapaPorCarro.get(idCarro)));
+                    .add(new CarroVinculadoResumoDTO(idCarro, (Marca) linha[2], (Modelo) linha[3],
+                            (Integer) linha[4], (Cor) linha[5], fotoCapaPorCarro.get(idCarro)));
         }
 
         UUID idAdministrador = clube.getAdministrador().getId();

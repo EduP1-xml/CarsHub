@@ -1,6 +1,7 @@
 package carshub.com.br.backend.controllers;
 
 import carshub.com.br.backend.models.entities.Entusiasta;
+import carshub.com.br.backend.models.enums.carros.Cor;
 import carshub.com.br.backend.models.enums.tiposUsuarios.TipoUsuario;
 import carshub.com.br.backend.testsupport.TesteIntegracaoBase;
 import org.junit.jupiter.api.DisplayName;
@@ -35,7 +36,7 @@ class CarroIntegrationTest extends TesteIntegracaoBase {
 
     private String corpoCarro(String placa) {
         return """
-                {"marca":"Volkswagen","modelo":"Gol","carroceria":"HATCH","ano":2015,"cor":"Prata",
+                {"marca":"VOLKSWAGEN","modelo":"VOLKSWAGEN_GOL","carroceria":"HATCH","ano":2015,"cor":"PRATA",
                  "quantidadeCilindros":4,"motor":"LINHA","litragemMotor":1.6,"injecao":"ELETRONICA",
                  "alimentacao":"ASPIRADO","combustivel":"FLEX","cambio":"MANUAL","tracao":"DIANTEIRA",
                  "suspensao":"FIXA","freio":"DISCO","direcao":"HIDRAULICA","roda":"LIGA_LEVE","aro":15,
@@ -91,7 +92,9 @@ class CarroIntegrationTest extends TesteIntegracaoBase {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.idCarro").value(idCarro.toString()))
                 .andExpect(jsonPath("$.ano").value(2015))
-                .andExpect(jsonPath("$.cor").value("Prata"))
+                .andExpect(jsonPath("$.marca").value("VOLKSWAGEN"))
+                .andExpect(jsonPath("$.modelo").value("VOLKSWAGEN_GOL"))
+                .andExpect(jsonPath("$.cor").value("PRATA"))
                 .andExpect(jsonPath("$.carroceria").value("HATCH"))
                 .andExpect(jsonPath("$.nomeProprietario").value(atualizado.getNome()))
                 .andExpect(jsonPath("$.fotosCarro.length()").value(0));
@@ -99,23 +102,23 @@ class CarroIntegrationTest extends TesteIntegracaoBase {
         // PUT (JSON): substitui os dados; as fotos sao editadas pelo endpoint proprio
         mockMvc.perform(put(BASE + "/{id}", idCarro).with(csrfToken())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(corpoCarro(placa).replace("\"modelo\":\"Gol\"", "\"modelo\":\"Golf\""))
+                        .content(corpoCarro(placa).replace("\"modelo\":\"VOLKSWAGEN_GOL\"", "\"modelo\":\"VOLKSWAGEN_GOLF\""))
                         .header("Authorization", tokenDe(entusiasta)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.modelo").value("Golf"));
+                .andExpect(jsonPath("$.modelo").value("VOLKSWAGEN_GOLF"));
 
         // PATCH (JSON): so os campos enviados
         mockMvc.perform(patch(BASE + "/{id}", idCarro).with(csrfToken())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"cor\":\"Azul\"}")
+                        .content("{\"cor\":\"AZUL\"}")
                         .header("Authorization", tokenDe(entusiasta)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.cor").value("Azul"))
+                .andExpect(jsonPath("$.cor").value("AZUL"))
                 .andExpect(jsonPath("$.fotosCarro.length()").value(0));
 
         org.assertj.core.api.Assertions.assertThat(
                         repositorioCarro.findById(idCarro).orElseThrow().getCor())
-                .isEqualTo("Azul");
+                .isEqualTo(Cor.AZUL);
 
         mockMvc.perform(delete(BASE + "/{id}", idCarro).with(csrfToken()).header("Authorization", tokenDe(entusiasta)))
                 .andExpect(status().isNoContent());
@@ -144,6 +147,53 @@ class CarroIntegrationTest extends TesteIntegracaoBase {
         }
         mockMvc.perform(seis.with(csrfToken()).header("Authorization", tokenDe(entusiasta)))
                 .andExpect(status().isUnprocessableEntity());
+    }
+
+    @Test
+    @DisplayName("marca, modelo e cor so da lista: modelo de outra marca -> 422; texto livre -> 400; OUTRO vale para qualquer marca")
+    void marcaModeloCorDaLista() throws Exception {
+        String sufixo = sufixoUnico();
+        Entusiasta entusiasta = criarColecionador(repositorioEntusiasta, emailUnico("cat" + sufixo), cpfUnico());
+
+        // Modelo de outra marca no cadastro -> 422 (nada e criado).
+        String golDaFiat = corpoCarro(placaUnico()).replace("\"marca\":\"VOLKSWAGEN\"", "\"marca\":\"FIAT\"");
+        mockMvc.perform(multipart(BASE).with(csrfToken())
+                        .file(new MockMultipartFile("dados", "", "application/json", golDaFiat.getBytes()))
+                        .header("Authorization", tokenDe(entusiasta)))
+                .andExpect(status().isUnprocessableEntity());
+
+        // Texto livre (fora da lista) -> 400.
+        String textoLivre = corpoCarro(placaUnico()).replace("\"cor\":\"PRATA\"", "\"cor\":\"Prata\"");
+        mockMvc.perform(multipart(BASE).with(csrfToken())
+                        .file(new MockMultipartFile("dados", "", "application/json", textoLivre.getBytes()))
+                        .header("Authorization", tokenDe(entusiasta)))
+                .andExpect(status().isBadRequest());
+
+        String placa = placaUnico();
+        UUID idCarro = criarViaApi(entusiasta, placa);
+
+        // PATCH so da marca: o modelo atual (Gol) nao e da Fiat -> 422 e nada muda.
+        mockMvc.perform(patch(BASE + "/{id}", idCarro).with(csrfToken())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"marca\":\"FIAT\"}")
+                        .header("Authorization", tokenDe(entusiasta)))
+                .andExpect(status().isUnprocessableEntity());
+
+        // PATCH de marca + modelo juntos e coerentes -> ok.
+        mockMvc.perform(patch(BASE + "/{id}", idCarro).with(csrfToken())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"marca\":\"FIAT\",\"modelo\":\"FIAT_UNO\"}")
+                        .header("Authorization", tokenDe(entusiasta)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.marca").value("FIAT"))
+                .andExpect(jsonPath("$.modelo").value("FIAT_UNO"));
+
+        // OUTRO serve para qualquer marca, inclusive OUTRA.
+        mockMvc.perform(patch(BASE + "/{id}", idCarro).with(csrfToken())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"marca\":\"OUTRA\",\"modelo\":\"OUTRO\",\"cor\":\"OUTRA\"}")
+                        .header("Authorization", tokenDe(entusiasta)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.marca").value("OUTRA"))
+                .andExpect(jsonPath("$.modelo").value("OUTRO"))
+                .andExpect(jsonPath("$.cor").value("OUTRA"));
     }
 
     @Test

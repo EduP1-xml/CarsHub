@@ -1,7 +1,8 @@
 // Configuração e conversões do filtro de carro (gosto do clube / carros aceitos no evento).
-// O formulário trabalha com um ESTADO (critérios ativos + valores digitados); o JSON
+// O formulário trabalha com um ESTADO (critérios ativos + valores escolhidos); o JSON
 // enviado ao backend é o FiltroCarroDTO montado por estadoParaFiltro.
-import type { FiltroCarroDTO } from '../types/api'
+import type { FiltroCarroDTO, Marca, Modelo } from '../types/api'
+import { LABEL_COR, modeloPertenceAMarca, rotuloMarca, rotuloModeloComMarca } from '../utils/catalogoCarro'
 import {
   LABEL_ALIMENTACAO,
   LABEL_CAMBIO,
@@ -17,8 +18,10 @@ import {
   LABEL_TRACAO,
 } from '../utils/enums'
 
-export type CriterioTexto = 'marcas' | 'modelos' | 'cores'
+/** Marca e modelo: listas longas do catálogo, com busca (components/SeletorMultiplo). */
+export type CriterioLista = 'marcas' | 'modelos'
 export type CriterioEnum =
+  | 'cores'
   | 'carrocerias'
   | 'motores'
   | 'injecoes'
@@ -34,7 +37,7 @@ export type CriterioEnum =
 export type CriterioFaixa = 'ano' | 'quantidadeCilindros' | 'litragemMotor' | 'aro' | 'numeroPortas' | 'numeroAssentos'
 
 export type ItemFiltro =
-  | { tipo: 'texto'; chave: CriterioTexto; rotulo: string; maxLength: number }
+  | { tipo: 'lista'; chave: CriterioLista; rotulo: string }
   | { tipo: 'enum'; chave: CriterioEnum; rotulo: string; labels: Record<string, string> }
   | { tipo: 'faixa'; chave: CriterioFaixa; rotulo: string; min: number; max: number; step?: number }
   | { tipo: 'som'; rotulo: string }
@@ -49,9 +52,9 @@ export const SECOES_FILTRO: SecaoFiltro[] = [
   {
     titulo: 'Identificação',
     itens: [
-      { tipo: 'texto', chave: 'marcas', rotulo: 'Marca', maxLength: 30 },
-      { tipo: 'texto', chave: 'modelos', rotulo: 'Modelo', maxLength: 30 },
-      { tipo: 'texto', chave: 'cores', rotulo: 'Cor', maxLength: 20 },
+      { tipo: 'lista', chave: 'marcas', rotulo: 'Marca' },
+      { tipo: 'lista', chave: 'modelos', rotulo: 'Modelo' },
+      { tipo: 'enum', chave: 'cores', rotulo: 'Cor', labels: LABEL_COR },
       { tipo: 'enum', chave: 'carrocerias', rotulo: 'Carroceria', labels: LABEL_CARROCERIA },
       { tipo: 'faixa', chave: 'ano', rotulo: 'Ano', min: 1886, max: 2100 },
     ],
@@ -90,17 +93,17 @@ export const SECOES_FILTRO: SecaoFiltro[] = [
   },
 ]
 
-const TEXTOS: CriterioTexto[] = ['marcas', 'modelos', 'cores']
+const LISTAS: CriterioLista[] = ['marcas', 'modelos']
 const ENUMS: CriterioEnum[] = [
-  'carrocerias', 'motores', 'injecoes', 'alimentacoes', 'combustiveis', 'cambios',
+  'cores', 'carrocerias', 'motores', 'injecoes', 'alimentacoes', 'combustiveis', 'cambios',
   'tracoes', 'suspensoes', 'freios', 'direcoes', 'rodas', 'materiaisRevestimentoInterno',
 ]
 const FAIXAS: CriterioFaixa[] = ['ano', 'quantidadeCilindros', 'litragemMotor', 'aro', 'numeroPortas', 'numeroAssentos']
 
 /** Estado do formulário: o checkbox "usar este critério" + os valores de cada critério. */
 export interface EstadoFiltro {
-  ativos: Partial<Record<CriterioTexto | CriterioEnum | CriterioFaixa, boolean>>
-  textos: Record<CriterioTexto, string[]>
+  ativos: Partial<Record<CriterioLista | CriterioEnum | CriterioFaixa, boolean>>
+  listas: { marcas: Marca[]; modelos: Modelo[] }
   enums: Record<CriterioEnum, string[]>
   faixas: Record<CriterioFaixa, { min: string; max: string }>
   som: boolean
@@ -109,7 +112,7 @@ export interface EstadoFiltro {
 export function estadoVazio(): EstadoFiltro {
   return {
     ativos: {},
-    textos: { marcas: [''], modelos: [''], cores: [''] },
+    listas: { marcas: [], modelos: [] },
     enums: Object.fromEntries(ENUMS.map((chave) => [chave, []])) as unknown as Record<CriterioEnum, string[]>,
     faixas: Object.fromEntries(FAIXAS.map((chave) => [chave, { min: '', max: '' }])) as unknown as Record<
       CriterioFaixa,
@@ -127,13 +130,16 @@ export function filtroParaEstado(filtro: FiltroCarroDTO | null | undefined): Est
   if (!filtro) return estado
   const dto = filtro as Dto
 
-  TEXTOS.forEach((chave) => {
-    const valores = (dto[chave] as string[] | null | undefined) ?? []
-    if (valores.length > 0) {
-      estado.ativos[chave] = true
-      estado.textos[chave] = [...valores]
-    }
-  })
+  const marcas = filtro.marcas ?? []
+  if (marcas.length > 0) {
+    estado.ativos.marcas = true
+    estado.listas.marcas = [...marcas]
+  }
+  const modelos = filtro.modelos ?? []
+  if (modelos.length > 0) {
+    estado.ativos.modelos = true
+    estado.listas.modelos = [...modelos]
+  }
   ENUMS.forEach((chave) => {
     const valores = (dto[chave] as string[] | null | undefined) ?? []
     if (valores.length > 0) {
@@ -162,8 +168,8 @@ function numeroOuNulo(texto: string): number | null {
 /** Estado do formulário → FiltroCarroDTO. Critério desmarcado vai vazio/nulo (= qualquer valor). */
 export function estadoParaFiltro(estado: EstadoFiltro): FiltroCarroDTO {
   const dto: Dto = {}
-  TEXTOS.forEach((chave) => {
-    dto[chave] = estado.ativos[chave] ? estado.textos[chave].map((v) => v.trim()).filter((v) => v !== '') : []
+  LISTAS.forEach((chave) => {
+    dto[chave] = estado.ativos[chave] ? [...estado.listas[chave]] : []
   })
   ENUMS.forEach((chave) => {
     dto[chave] = estado.ativos[chave] ? [...estado.enums[chave]] : []
@@ -177,12 +183,23 @@ export function estadoParaFiltro(estado: EstadoFiltro): FiltroCarroDTO {
   return dto as FiltroCarroDTO
 }
 
+/**
+ * Com marcas escolhidas, o modelo precisa ser de uma delas (regra do backend; o
+ * "Outro modelo" vale para qualquer marca): tira da lista os modelos de outras marcas.
+ */
+export function ajustarModelosAsMarcas(estado: EstadoFiltro): EstadoFiltro {
+  const marcas = estado.ativos.marcas ? estado.listas.marcas : []
+  if (marcas.length === 0) return estado
+  const modelos = estado.listas.modelos.filter((modelo) => marcas.some((marca) => modeloPertenceAMarca(modelo, marca)))
+  return modelos.length === estado.listas.modelos.length ? estado : { ...estado, listas: { ...estado.listas, modelos } }
+}
+
 /** true quando o filtro tem pelo menos uma característica marcada. */
 export function possuiCriterio(filtro: FiltroCarroDTO | null | undefined): boolean {
   if (!filtro) return false
   const dto = filtro as Dto
   return (
-    [...TEXTOS, ...ENUMS].some((chave) => ((dto[chave] as unknown[] | null | undefined) ?? []).length > 0) ||
+    [...LISTAS, ...ENUMS].some((chave) => ((dto[chave] as unknown[] | null | undefined) ?? []).length > 0) ||
     FAIXAS.some((chave) => dto[`${chave}Min`] != null || dto[`${chave}Max`] != null) ||
     filtro.som === true
   )
@@ -210,9 +227,12 @@ export function descreverFiltro(filtro: FiltroCarroDTO | null | undefined): stri
 
   SECOES_FILTRO.forEach((secao) =>
     secao.itens.forEach((item) => {
-      if (item.tipo === 'texto') {
-        const valores = (dto[item.chave] as string[] | null | undefined) ?? []
-        if (valores.length > 0) linhas.push(`${item.rotulo}: ${valores.join(', ')}`)
+      if (item.tipo === 'lista') {
+        const rotulos =
+          item.chave === 'marcas'
+            ? (filtro.marcas ?? []).map((marca) => rotuloMarca(marca))
+            : (filtro.modelos ?? []).map((modelo) => rotuloModeloComMarca(modelo))
+        if (rotulos.length > 0) linhas.push(`${item.rotulo}: ${rotulos.join(', ')}`)
       } else if (item.tipo === 'enum') {
         const valores = (dto[item.chave] as string[] | null | undefined) ?? []
         if (valores.length > 0) linhas.push(`${item.rotulo}: ${valores.map((v) => item.labels[v] ?? v).join(', ')}`)

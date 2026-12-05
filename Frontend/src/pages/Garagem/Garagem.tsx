@@ -12,6 +12,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { usePaginacao } from '../../hooks/usePaginacao'
 import type { CarroRespostaDTO } from '../../types/api'
+import { descreverCarro } from '../../utils/catalogoCarro'
 import { mensagemDoErro } from '../../utils/erros'
 
 /**
@@ -84,9 +85,7 @@ export function Garagem() {
         <article key={carro.idCarro} className="card">
           <div className="card-cabecalho">
             <div>
-              <h2 className="card-titulo">
-                {carro.marca} {carro.modelo}
-              </h2>
+              <h2 className="card-titulo">{descreverCarro(carro.marca, carro.modelo)}</h2>
               <p className="card-subtitulo">Placa {carro.placa}</p>
             </div>
           </div>
@@ -101,7 +100,7 @@ export function Garagem() {
               {/* FOTOS: a capa já vem na listagem (sem uma chamada de detalhe por carro). */}
               <CarrosselFotos
                 fotos={carro.fotoCapa ? [carro.fotoCapa] : []}
-                alt={`${carro.marca} ${carro.modelo}`}
+                alt={descreverCarro(carro.marca, carro.modelo)}
               />
             </div>
           </div>
@@ -134,7 +133,7 @@ export function Garagem() {
         aoFechar={() => setExcluindo(null)}
       >
         <p>
-          Excluir <strong>{excluindo?.marca} {excluindo?.modelo}</strong> ({excluindo?.placa})? Se for o seu último
+          Excluir <strong>{descreverCarro(excluindo?.marca, excluindo?.modelo)}</strong> ({excluindo?.placa})? Se for o seu último
           carro, você voltará a ser Entusiasta e perderá o acesso às telas de garagem e serviços.
         </p>
       </Modal>

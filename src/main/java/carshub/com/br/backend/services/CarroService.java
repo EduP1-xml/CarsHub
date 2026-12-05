@@ -3,6 +3,7 @@ package carshub.com.br.backend.services;
 import carshub.com.br.backend.exceptions.PerfilIncompativelException;
 import carshub.com.br.backend.exceptions.PlacaJaCadastradaException;
 import carshub.com.br.backend.exceptions.RecursoNaoEncontradoException;
+import carshub.com.br.backend.exceptions.RegraDeNegocioException;
 import carshub.com.br.backend.models.dtos.PaginaRespostaDTO;
 import carshub.com.br.backend.models.dtos.carros.CarroGaragemProjecaoDTO;
 import carshub.com.br.backend.models.dtos.carros.CarroPatchDTO;
@@ -13,6 +14,8 @@ import carshub.com.br.backend.models.entities.Carro;
 import carshub.com.br.backend.models.entities.Entusiasta;
 import carshub.com.br.backend.models.entities.FiltroCarro;
 import carshub.com.br.backend.models.entities.MembroClube;
+import carshub.com.br.backend.models.enums.carros.Marca;
+import carshub.com.br.backend.models.enums.carros.Modelo;
 import carshub.com.br.backend.repositories.CarroRepository;
 import carshub.com.br.backend.repositories.EntusiastaRepository;
 import carshub.com.br.backend.repositories.MembroClubeRepository;
@@ -137,11 +140,14 @@ public class CarroService {
             carro.setPlaca(dto.placa());
         }
 
-        if (dto.marca() != null && !dto.marca().isBlank()) carro.setMarca(dto.marca());
-        if (dto.modelo() != null && !dto.modelo().isBlank()) carro.setModelo(dto.modelo());
+        // Marca e modelo: o modelo final (enviado ou atual) tem de ser da marca final.
+        validarModeloDaMarca(dto.marca() != null ? dto.marca() : carro.getMarca(),
+                dto.modelo() != null ? dto.modelo() : carro.getModelo());
+        if (dto.marca() != null) carro.setMarca(dto.marca());
+        if (dto.modelo() != null) carro.setModelo(dto.modelo());
         if (dto.carroceria() != null) carro.setCarroceria(dto.carroceria());
         if (dto.ano() != null) carro.setAno(dto.ano());
-        if (dto.cor() != null && !dto.cor().isBlank()) carro.setCor(dto.cor());
+        if (dto.cor() != null) carro.setCor(dto.cor());
         if (dto.quantidadeCilindros() != null) carro.setQuantidadeCilindros(dto.quantidadeCilindros());
         if (dto.motor() != null) carro.setMotor(dto.motor());
         if (dto.litragemMotor() != null) carro.setLitragemMotor(dto.litragemMotor());
@@ -254,7 +260,16 @@ public class CarroService {
         return carro;
     }
 
+    /** O modelo escolhido tem de ser da marca escolhida (o Modelo.OUTRO serve para todas) -> senao 422. */
+    private static void validarModeloDaMarca(Marca marca, Modelo modelo) {
+        if (marca != null && modelo != null && !modelo.pertenceA(marca)) {
+            throw new RegraDeNegocioException("O modelo " + modelo.getRotulo() + " não é da marca "
+                    + marca.getRotulo() + ". Escolha um modelo da lista dessa marca ou \"Outro modelo\".");
+        }
+    }
+
     private void mapearRegistroDtoParaEntidade(Carro carro, CarroRegistroDTO dto) {
+        validarModeloDaMarca(dto.marca(), dto.modelo());
         carro.setMarca(dto.marca());
         carro.setModelo(dto.modelo());
         carro.setCarroceria(dto.carroceria());

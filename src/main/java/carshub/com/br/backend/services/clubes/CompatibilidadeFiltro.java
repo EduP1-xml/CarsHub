@@ -5,10 +5,8 @@ import carshub.com.br.backend.models.entities.FiltroCarro;
 
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 
 /**
  * Regras de compatibilidade do gosto de um clube — funcoes PURAS, sem estado
@@ -16,8 +14,8 @@ import java.util.stream.Collectors;
  *
  * CLUBE x EVENTO (caracteristica por caracteristica; compativel = todas passam):
  *   - nao marcada no clube OU no evento -> passa (campo irrelevante);
- *   - enum/string marcados nos dois      -> conjunto do CLUBE contido no do EVENTO
- *                                           (strings: trim + sem diferenciar maiusculas);
+ *   - enum marcado nos dois              -> conjunto do CLUBE contido no do EVENTO
+ *                                           (marca, modelo e cor tambem sao enums);
  *   - faixa marcada nos dois             -> faixa do CLUBE dentro da do EVENTO
  *                                           (ponta nula = infinita; ponta aberta do clube
  *                                           so cabe se a mesma ponta do evento for aberta);
@@ -26,7 +24,7 @@ import java.util.stream.Collectors;
  *
  * CLUBE x CARRO (o carro tem UM valor por caracteristica, sempre preenchido):
  *   - nao marcada no clube -> passa;
- *   - enum/string          -> valor do carro esta no conjunto do clube;
+ *   - enum                 -> valor do carro esta no conjunto do clube;
  *   - faixa                -> valor do carro dentro da faixa (ponta nula = aberta);
  *   - som marcado          -> carro.som == true.
  */
@@ -34,18 +32,14 @@ public final class CompatibilidadeFiltro {
 
     private record CriterioConjunto(Function<FiltroCarro, Set<?>> doFiltro, Function<Carro, Object> doCarro) {}
 
-    private record CriterioTexto(Function<FiltroCarro, Set<String>> doFiltro, Function<Carro, String> doCarro) {}
-
     private record CriterioFaixa<T extends Comparable<T>>(Function<FiltroCarro, T> minimo,
                                                           Function<FiltroCarro, T> maximo,
                                                           Function<Carro, T> doCarro) {}
 
-    private static final List<CriterioTexto> textos = List.of(
-            new CriterioTexto(FiltroCarro::getMarcas, Carro::getMarca),
-            new CriterioTexto(FiltroCarro::getModelos, Carro::getModelo),
-            new CriterioTexto(FiltroCarro::getCores, Carro::getCor));
-
     private static final List<CriterioConjunto> enums = List.of(
+            new CriterioConjunto(FiltroCarro::getMarcas, Carro::getMarca),
+            new CriterioConjunto(FiltroCarro::getModelos, Carro::getModelo),
+            new CriterioConjunto(FiltroCarro::getCores, Carro::getCor),
             new CriterioConjunto(FiltroCarro::getCarrocerias, Carro::getCarroceria),
             new CriterioConjunto(FiltroCarro::getMotores, Carro::getMotor),
             new CriterioConjunto(FiltroCarro::getInjecoes, Carro::getInjecao),
@@ -82,14 +76,6 @@ public final class CompatibilidadeFiltro {
     public static boolean compativel(FiltroCarro clube, FiltroCarro evento) {
         if (evento == null || clube == null) {
             return true;
-        }
-
-        for (CriterioTexto criterio : textos) {
-            Set<String> doClube = criterio.doFiltro().apply(clube);
-            Set<String> doEvento = criterio.doFiltro().apply(evento);
-            if (marcado(doClube) && marcado(doEvento) && !normalizar(doEvento).containsAll(normalizar(doClube))) {
-                return false;
-            }
         }
 
         for (CriterioConjunto criterio : enums) {
@@ -137,13 +123,6 @@ public final class CompatibilidadeFiltro {
             return true;
         }
 
-        for (CriterioTexto criterio : textos) {
-            Set<String> doClube = criterio.doFiltro().apply(clube);
-            if (marcado(doClube) && !normalizar(doClube).contains(normalizar(criterio.doCarro().apply(carro)))) {
-                return false;
-            }
-        }
-
         for (CriterioConjunto criterio : enums) {
             Set<?> doClube = criterio.doFiltro().apply(clube);
             if (marcado(doClube) && !doClube.contains(criterio.doCarro().apply(carro))) {
@@ -185,11 +164,6 @@ public final class CompatibilidadeFiltro {
         if (filtro == null) {
             return false;
         }
-        for (CriterioTexto criterio : textos) {
-            if (marcado(criterio.doFiltro().apply(filtro))) {
-                return true;
-            }
-        }
         for (CriterioConjunto criterio : enums) {
             if (marcado(criterio.doFiltro().apply(filtro))) {
                 return true;
@@ -205,13 +179,5 @@ public final class CompatibilidadeFiltro {
 
     private static boolean marcado(Set<?> conjunto) {
         return conjunto != null && !conjunto.isEmpty();
-    }
-
-    private static Set<String> normalizar(Set<String> valores) {
-        return valores.stream().map(CompatibilidadeFiltro::normalizar).collect(Collectors.toSet());
-    }
-
-    private static String normalizar(String valor) {
-        return valor == null ? "" : valor.trim().toLowerCase(Locale.ROOT);
     }
 }
