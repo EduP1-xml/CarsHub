@@ -6,8 +6,9 @@ Este arquivo ensina a colocar o CarsHub para rodar em qualquer máquina
 Windows. Há DOIS jeitos, escolha um:
 
   OPÇÃO A — "Tudo" pelo Docker   (recomendada; é como o autor roda)
-  OPÇÃO B — Rodar na mão         (sem Docker para o backend; ideal para
-                                   quem quer debugar/editar o código)
+  OPÇÃO B — Rodar na mão         (backend e frontend fora do Docker;
+                                   ideal para quem quer debugar/editar
+                                   o código)
 
 O pacote já vem com o arquivo .env PRONTO (preenchido pelo autor para a
 banca do TCC), então nenhuma configuração manual de segredos é necessária.
@@ -16,27 +17,35 @@ banca do TCC), então nenhuma configuração manual de segredos é necessária.
 1. O QUE É O PROJETO
 ---------------------------------------------------------------------
 
-O CarsHub é uma plataforma de clássicos com:
+O CarsHub é uma plataforma de clássicos com garagem e histórico de
+manutenção, socorro sob demanda (mecânico e guincho, com ranking de
+compatibilidade), eventos e clubes de entusiastas. Tecnologias:
 
   - Backend:  API REST em Java 21 + Spring Boot 4 (porta 8080).
-  - Frontend: interface React + Vite (porta 5173) que consome a API em
-              http://localhost:8080/api/carshub (endereço fixo em
-              Frontend/src/api/client.ts — não alterar).
+  - Frontend: interface React + Vite. No Docker, o build fica num
+              container nginx na porta 5173, que também é o PROXY
+              REVERSO: o navegador fala só com ele, e ele repassa
+              /api/... ao backend e as fotos ao storage. Por isso o
+              frontend chama a API por caminho relativo
+              (/api/carshub, em Frontend/src/api/client.ts) e funciona
+              em qualquer endereço (localhost ou IP da rede, no celular).
   - Banco:    MySQL 8 (porta 3307, usuário root, senha root, schema
               "carshub"). As tabelas são criadas automaticamente pelo
               backend no primeiro start.
   - Fotos:    storage compatível com S3 (RustFS) no modo Docker
               (portas 9000 API / 9001 console); no modo manual as fotos
-              caem na pasta uploads/ do projeto (disco local).
+              caem na pasta uploads/ do projeto (disco local). As fotos
+              são gravadas com endereço relativo (/carshub-uploads/... ou
+              /uploads/...).
   - E-mails:  envio de códigos de verificação via SMTP do Gmail
               (senha de app já configurada no .env).
 
-Serviços e portas:
+Serviços e portas (modo Docker — 4 containers):
 
-  carshub-db       MySQL 8            -> localhost:3307
-  carshub-backend  API Spring Boot    -> http://localhost:8080
-  carshub-rustfs   Storage S3 (fotos) -> localhost:9000 (API) e 9001 (console)
-  frontend (npm)   Interface          -> http://localhost:5173
+  carshub-frontend  Interface + proxy  -> http://localhost:5173
+  carshub-backend   API Spring Boot    -> http://localhost:8080
+  carshub-db        MySQL 8            -> localhost:3307
+  carshub-rustfs    Storage S3 (fotos) -> localhost:9000 (API) e 9001 (console)
 
 ---------------------------------------------------------------------
 2. O .ENV (já vem preenchido no pacote)
@@ -44,7 +53,8 @@ Serviços e portas:
 
 O arquivo .env fica na raiz e guarda todas as configurações sensíveis.
 Neste pacote ele já vem completo; você só precisa saber o que cada bloco
-faz, caso precise ajustar:
+faz, caso precise ajustar (o .env.example traz o mesmo modelo, comentado,
+sem os segredos):
 
   DB_USERNAME / DB_PASSWORD / MYSQL_ROOT_PASSWORD
       Credenciais do MySQL (root/root no ambiente de desenvolvimento).
@@ -52,29 +62,39 @@ faz, caso precise ajustar:
   MAIL_USERNAME / MAIL_PASSWORD
       Conta Gmail usada para enviar os códigos de verificação.
       MAIL_PASSWORD é uma "senha de app" do Google (16 caracteres).
-      Se o envio falhar com erro 502 ("recusou a autenticação"), gere
-      uma nova em https://myaccount.google.com/apppasswords.
+      Se o envio falhar com a mensagem de que o servidor de e-mail
+      "recusou a autenticação", gere uma nova em
+      https://myaccount.google.com/apppasswords.
 
   JWT_SEGREDO (32+ caracteres) + JWT_ACESSO_MINUTOS / JWT_REFRESH_DIAS /
   JWT_EMISSOR
       Assinatura dos tokens de acesso/refresh da sessão.
 
   FRONTEND_URL=http://localhost:5173
-      Origem liberada no CORS (pode ser lista separada por vírgula).
+      Origem liberada no CORS (pode ser lista separada por vírgula). Com
+      o proxy reverso, o navegador e a API ficam na mesma origem, então o
+      CORS só entra em jogo para origens extras.
 
-  GOOGLE_MAPS_API_KEY (opcional)
-      Geocodificação de endereços. Sem chave, a busca por endereço/
-      coordenadas no mapa fica limitada, mas o resto funciona.
+  GOOGLE_MAPS_API_KEY (opcional) + GEOCODIFICACAO_*
+      Geocodificação de endereços (endereço -> mapa e coordenada ->
+      endereço). Sem chave, a busca por endereço fica limitada, mas o
+      resto funciona. Os GEOCODIFICACAO_* definem tempos limite, novas
+      tentativas, o bloqueio temporário quando o Google falha e a cota
+      mensal do projeto (GEOCODIFICACAO_LIMITE_MENSAL=999, com aviso ao
+      atingir 80%). Não precisam de ajuste.
 
-  STORAGE_S3_* 
+  STORAGE_S3_*
       Storage de fotos. Com STORAGE_S3_ENDPOINT vazio (como está), as
       fotos vão para a pasta uploads/ (disco). No modo Docker, o compose
       sobrepõe o endpoint para o RustFS automaticamente — não mexer.
+      STORAGE_S3_URL_BASE vazio = endereço relativo /{bucket}
+      (/carshub-uploads); só se preenche para uma base diferente de
+      propósito (ex.: uma CDN).
 
   APP_UPLOAD_DIR, MINUTOS_EXPIRACAO_PROPOSTA, HORAS_EXPIRACAO_SOLICITACAO,
   RATE_LIMIT_*, LGPD_*
-      Configurações operacionais (uploads, prazos, rate limiting e LGPD).
-      Não precisam de ajuste.
+      Configurações operacionais (uploads, prazos, limite de requisições
+      e LGPD). Não precisam de ajuste.
 
   FOTOS_MAXIMO, UPLOAD_MAX_FOTO, UPLOAD_MAX_TOTAL_FOTOS,
   LIMITE_DADOS_REQUISICAO, UPLOAD_MAX_REQUISICAO
@@ -82,18 +102,26 @@ faz, caso precise ajustar:
       foto, até 100MB somando as fotos de um envio e teto de 1MB para os
       dados do formulário (proteção contra abuso). Não precisam de ajuste.
 
+  LIMPEZA_ORFAOS_HABILITADA / LIMPEZA_ORFAOS_CRON /
+  LIMPEZA_ORFAOS_IDADE_MINIMA_HORAS
+      Varredura que apaga do storage as fotos que nenhum registro usa
+      mais. Padrão: ligada, todo dia às 4h ("0 0 4 * * *", cron de 6
+      campos), só arquivos com mais de 24h. Não precisam de ajuste.
+
 IMPORTANTE: a aplicação NÃO inicia sem as variáveis do .env (não há
 valores hardcoded no código). No modo Docker o compose injeta tudo
 sozinho; no modo manual você precisa carregá-las (passos na Opção B).
+O .env só é lido quando o container é CRIADO: depois de alterar uma
+variável, rode  docker compose up -d --force-recreate --wait backend
+(o "restart" mantém os valores antigos).
 
 ---------------------------------------------------------------------
 3. OPÇÃO A — TUDO PELO DOCKER (recomendada)
 ---------------------------------------------------------------------
 
-Pré-requisitos:
-  - Docker Desktop com WSL2 (único requisito do backend — não precisa
-    instalar Java nem Maven, eles ficam dentro do container).
-  - Node.js 20 LTS (só para rodar o frontend, que não fica em container).
+Pré-requisito:
+  - Docker Desktop com WSL2. É o ÚNICO requisito: Java, Maven e
+    Node.js ficam dentro dos containers.
 
 Passo a passo:
 
@@ -105,11 +133,20 @@ Passo a passo:
   3) Abra o PowerShell NA PASTA do projeto (no Explorador, clique na
      barra de endereço, digite "powershell" e Enter) e rode:
 
-         docker compose up -d --build
+         powershell -ExecutionPolicy Bypass -File .\iniciar.ps1
 
-     Na PRIMEIRA vez, o --build compila o backend dentro do container
-     (baixa Maven + dependências: pode levar de 10 a 30 minutos).
-     Nas próximas vezes, sem mudança de código, basta:
+     O script recompila e sobe os 4 containers, espera o backend
+     responder, mostra o endereço para abrir no celular e abre o
+     navegador em http://localhost:5173.
+
+     Sem o script, o equivalente é:
+
+         docker compose up -d --build --wait
+
+     Na PRIMEIRA vez, o --build compila o backend e o frontend dentro
+     dos containers (baixa Maven, dependências e pacotes do Node: pode
+     levar de 10 a 30 minutos). Nas próximas vezes, sem mudança de
+     código, basta:
 
          docker compose up -d
 
@@ -124,7 +161,8 @@ Passo a passo:
 
          docker compose restart backend
 
-  5) Confira que os 3 containers estão "Up":
+  5) Confira que os 4 containers estão "Up" (o frontend aparece como
+     "healthy"):
 
          docker compose ps
 
@@ -132,24 +170,26 @@ Passo a passo:
 
          docker compose logs backend
 
-  6) Suba o frontend (em OUTRO terminal):
+     (Os logs do backend usam data e hora no padrão brasileiro,
+     dd/MM/aaaa HH:mm:ss.)
 
-         cd Frontend
-         npm install
-         npm run dev
-
-  7) Pronto: abra http://localhost:5173 no navegador.
+  6) Pronto: abra http://localhost:5173 no navegador.
      (API em http://localhost:8080 · banco em localhost:3307 root/root ·
       console do storage em http://localhost:9001 com as credenciais
       STORAGE_S3_CHAVE_ACESSO / STORAGE_S3_CHAVE_SECRETA do .env)
 
+  Depois de alterar o código, recompile o container afetado:
+
+         docker compose up -d --build --wait backend     (ou frontend)
+
 ---------------------------------------------------------------------
-4. OPÇÃO B — RODAR NA MÃO (sem Docker para o backend)
+4. OPÇÃO B — RODAR NA MÃO (backend e frontend fora do Docker)
 ---------------------------------------------------------------------
 
 Pré-requisitos:
   - JDK 21 instalado (ex.: Azul Zulu 21). Confira com:  java -version
-  - Node.js 20 LTS.
+  - Node.js 22 LTS (o mesmo do container do frontend; o 20 também
+    funciona).
   - Maven NÃO é necessário: o projeto traz o wrapper (mvnw.cmd).
   - Banco MySQL 8 em localhost:3307. Duas formas:
         B1) Só o banco no Docker (mais fácil):
@@ -160,7 +200,9 @@ Pré-requisitos:
 
 Passo a passo:
 
-  1) Banco no ar (B1 ou B2 acima).
+  1) Banco no ar (B1 ou B2 acima). Se você já usou a Opção A, pare os
+     containers do backend e do frontend, que ocupam as portas 8080 e
+     5173:   docker compose stop backend frontend
 
   2) Carregue as variáveis do .env e suba o backend. No PowerShell,
      NA PASTA do projeto:
@@ -183,11 +225,15 @@ Passo a passo:
         B2:  mysql -u root -p carshub < db\servico-localizacao-espacial.sql
      e reinicie o backend.
 
-  4) Frontend (igual à Opção A):
+  4) Frontend, em OUTRO terminal:
 
          cd Frontend
          npm install
          npm run dev
+
+     O Vite faz o mesmo papel do nginx do container: repassa /api e
+     /uploads para localhost:8080 e /carshub-uploads/uploads para o
+     RustFS em localhost:9000 (ver Frontend/vite.config.ts).
 
   5) Abra http://localhost:5173.
 
@@ -202,7 +248,22 @@ Observações do modo manual:
   - O backend lê o banco em jdbc:mysql://localhost:3307/carshub.
 
 ---------------------------------------------------------------------
-5. VERIFICAÇÃO RÁPIDA (checklist para a banca)
+5. ABRIR NO CELULAR (mesma rede Wi-Fi)
+---------------------------------------------------------------------
+
+  1) Com o CarsHub no ar (Opção A ou B), abra no celular
+     http://<IP do computador>:5173 — o iniciar.ps1 mostra esse endereço.
+     Para descobrir o IP à mão:  ipconfig  (campo "Endereço IPv4").
+  2) No Windows, a rede Wi-Fi precisa estar marcada como "Privada", e o
+     firewall precisa liberar a porta 5173 no perfil Privado.
+  3) Limitação: por HTTP, o navegador do celular NÃO libera o GPS
+     ("Usar meu GPS" falha); ele só funciona com HTTPS ou em
+     "localhost". A câmera para fotos ("Tirar foto") funciona
+     normalmente. O que falta para o HTTPS está em
+     docs/NovasFuncionalidades/HTTPS/HTTPS.md.
+
+---------------------------------------------------------------------
+6. VERIFICAÇÃO RÁPIDA (checklist para a banca)
 ---------------------------------------------------------------------
 
   1) Cadastro em 3 etapas: conta → dados do perfil → código de 6 dígitos
@@ -211,20 +272,24 @@ Observações do modo manual:
      pasta SPAM/lixo eletrônico.
   2) Login com e-mail e senha (a senha deve seguir a política do site;
      "Senha@123" funciona para testes). Conta não verificada não loga.
-  3) Perfil, garagem de clássicos, anúncios, serviços e eventos.
+  3) Perfil, garagem de clássicos (marca, modelo e cor escolhidos de
+     listas baseadas na Tabela FIPE), clubes, serviços (mecânico e
+     guincho) e eventos. A seta "Voltar" no topo de cada tela leva à
+     tela anterior.
   4) "Esqueci minha senha": envia código de recuperação por e-mail.
      ATENÇÃO: por segurança, o reenvio de código tem intervalo mínimo de
      60 segundos e a recuperação de senha de 24 horas — repetir antes
      disso responde com a mesma mensagem sem enviar novo e-mail
      (comportamento proposital).
-  5) Uploads de fotos: no modo Docker ficam no RustFS
-     (console em http://localhost:9001); no modo manual, na pasta
-     uploads/ do projeto. Toda imagem é comprimida no navegador antes
-     do envio (no máximo 1920px, JPEG), então uma foto de celular de
-     3 a 8 MB chega ao servidor com cerca de 0,5 a 1,5 MB.
+  5) Fotos: até 5 por carro, evento ou clube, com arrastar e soltar,
+     câmera no celular, capa e reordenação ("Editar fotos"). No modo
+     Docker ficam no RustFS (console em http://localhost:9001); no modo
+     manual, na pasta uploads/ do projeto. Toda imagem é comprimida no
+     navegador antes do envio (no máximo 1920px, JPEG), então uma foto
+     de celular de 3 a 8 MB chega ao servidor com cerca de 0,5 a 1,5 MB.
 
 ---------------------------------------------------------------------
-6. TESTES AUTOMATIZADOS (opcional)
+7. TESTES AUTOMATIZADOS (opcional)
 ---------------------------------------------------------------------
 
 Pré-requisitos: banco no ar (passo 1 da Opção B1), JDK 21 e o script
@@ -232,38 +297,48 @@ espacial aplicado. Na pasta do projeto:
 
     .\mvnw.cmd test
 
-  - Roda os testes unitários e de integração (estes usam o MySQL REAL de
-    localhost:3307 e deixam os dados criados no banco — esperado).
-  - O serviço de e-mail e a geocodificação são mockados nos testes:
-    nenhum e-mail real é disparado.
+  - Roda os testes unitários e de integração (cerca de 200; estes usam
+    o MySQL REAL de localhost:3307 e deixam os dados criados no banco —
+    esperado).
+  - O serviço de e-mail e a geocodificação são simulados nos testes:
+    nenhum e-mail real é disparado e a cota do Google não é usada.
 
 ---------------------------------------------------------------------
-7. COMANDOS DO DIA A DIA
+8. COMANDOS DO DIA A DIA
 ---------------------------------------------------------------------
 
-  Subir a aplicação (sem recompilar)   docker compose up -d
-  Subir e recompilar o código          docker compose up -d --build
-  Parar (mantém os dados)              docker compose down
-  Ver os containers                    docker compose ps
-  Logs do backend                      docker compose logs -f backend
-  Logs do banco                        docker compose logs -f db
-  Reiniciar só o backend               docker compose restart backend
-  Apagar TUDO, inclusive dados         docker compose down -v   (cuidado)
-  Rodar o frontend                     cd Frontend; npm run dev
-  Rodar o backend na mão               carregar .env; .\mvnw.cmd spring-boot:run
+  Subir tudo (recompila e abre o navegador)  .\iniciar.ps1
+  Subir a aplicação (sem recompilar)         docker compose up -d
+  Subir e recompilar o código                docker compose up -d --build --wait
+  Recompilar só um container                 docker compose up -d --build --wait backend
+  Aplicar mudança no .env                    docker compose up -d --force-recreate --wait backend
+  Parar (mantém os dados)                    docker compose down
+  Ver os containers                          docker compose ps
+  Logs do backend                            docker compose logs -f backend
+  Logs do frontend (nginx)                   docker compose logs -f frontend
+  Logs do banco                              docker compose logs -f db
+  Reiniciar só o backend                     docker compose restart backend
+  Apagar TUDO, inclusive dados               docker compose down -v   (cuidado)
+  Rodar o frontend na mão                    cd Frontend; npm run dev
+  Rodar o backend na mão                     carregar .env; .\mvnw.cmd spring-boot:run
 
 ---------------------------------------------------------------------
-8. PROBLEMAS COMUNS
+9. PROBLEMAS COMUNS
 ---------------------------------------------------------------------
 
   "error during connect ... docker API"
       Docker Desktop não está aberto. Abra e espere ficar verde.
 
-  "port is already allocated" (3307 ou 8080)
+  "iniciar.ps1 não pode ser carregado ... execução de scripts"
+      Rode com:  powershell -ExecutionPolicy Bypass -File .\iniciar.ps1
+
+  "port is already allocated" (3307, 8080 ou 5173)
       Outro programa está usando a porta. Rode:
-          netstat -ano | findstr :3307   (e :8080)
+          netstat -ano | findstr :3307   (e :8080 / :5173)
       e encerre o processo. Se for o MySQL do Windows, pare o serviço
       "MySQL80" em services.msc (o projeto usa o MySQL do Docker).
+      Na 5173, o caso mais comum é um "npm run dev" aberto junto com o
+      container do frontend: use só um dos dois.
 
   Backend reiniciando no começo
       O banco ainda não estava pronto. Espere ~30 s e rode
@@ -273,22 +348,31 @@ espacial aplicado. Na pasta do projeto:
       Feche IntelliJ/navegador durante a build; no Docker Desktop
       (Settings > Resources) limite a memória do WSL para ~3 GB.
 
-  Erro de rede baixando dependências do Maven
+  Erro de rede baixando dependências (Maven ou npm)
       Internet instável. Tente:  docker compose build --no-cache
+
+  A tela abre, mas nada carrega (erro de conexão)
+      O backend ainda está subindo ou caiu. Confira com
+      docker compose logs backend.
 
   E-mail com código de verificação não chega
       1) Confira a pasta SPAM/lixo eletrônico do e-mail de destino.
-      2) Respeite os intervalos de reenvio (60 s / 24 h — seção 5).
-      3) Se o backend responder 502 na tela, gere uma nova senha de app
-         em https://myaccount.google.com/apppasswords e atualize
+      2) Respeite os intervalos de reenvio (60 s / 24 h — seção 6).
+      3) Se a tela avisar que o servidor de e-mail recusou a
+         autenticação, gere uma nova senha de app em
+         https://myaccount.google.com/apppasswords e atualize
          MAIL_PASSWORD no .env; depois:
          docker compose up -d --force-recreate backend
 
   Busca de serviços por localização vazia
       Script espacial não aplicado. Rode o comando da seção 3 (passo 4).
 
+  Celular não abre http://<IP>:5173
+      Confira se o celular está na mesma rede Wi-Fi, se a rede está
+      como "Privada" no Windows e se o firewall libera a porta 5173.
+
 ---------------------------------------------------------------------
-9. MIGRAR DADOS DE OUTRA MÁQUINA (opcional)
+10. MIGRAR DADOS DE OUTRA MÁQUINA (opcional)
 ---------------------------------------------------------------------
 
 Opção A — MySQL Workbench:
@@ -305,24 +389,28 @@ problema de codificação do PowerShell):
   Importar (máquina nova, com o carshub-db rodando):
       cmd /c "type backup.sql | docker exec -i carshub-db mysql -uroot -proot carshub"
 
+  As fotos NÃO estão no banco: ficam no volume do RustFS (modo Docker)
+  ou na pasta uploads/ (modo manual). Sem elas, os registros migrados
+  aparecem sem foto.
+
 ---------------------------------------------------------------------
-10. ESTRUTURA DE PASTAS (o que importa)
+11. ESTRUTURA DE PASTAS (o que importa)
 ---------------------------------------------------------------------
 
   Dockerfile / docker-compose.yaml / pom.xml   build e orquestração
+  iniciar.ps1                                 sobe tudo e abre o navegador
   src/                                        código-fonte do backend
   Frontend/src                                código-fonte do frontend
+  Frontend/Dockerfile, Frontend/nginx.conf    container do frontend e proxy reverso
   db/servico-localizacao-espacial.sql         script espacial (aplicar 1x)
+  docs/                                       planos de ação (docs/Implementado =
+                                              já implementados)
   .env                                        configurações prontas (JÁ INCLUÍDO)
   uploads/                                    fotos no modo manual
   mvnw / mvnw.cmd / .mvn/                     Maven Wrapper (modo manual/testes)
   target/, Frontend/node_modules, Frontend/dist
                                               saídas de build — podem ser
                                               apagadas/recriadas à vontade
-  Deepseek/, scripts/, postman/, .postman/
-                                              artefatos auxiliares de
-                                              desenvolvimento — não são
-                                              necessários para rodar
 
 Boa avaliação! Em caso de dúvida, siga a seção 3 (Docker) que é o
 caminho testado pelo autor.

@@ -1,7 +1,14 @@
 # HTTPS: o que já existe e o que falta
 
-> **Status:** documento de base em 04/12/2026. O **proxy reverso no nginx** está implementado na cópia local, aguardando a validação no celular e o commit. **O HTTPS ainda não foi implementado.**
+> **Status:** documento de base em 04/12/2026. O **proxy reverso no nginx** está implementado e commitado (7c44dfa). **O HTTPS ainda não foi implementado.**
 > Use este documento para planejar o HTTPS no plan mode. As decisões em aberto estão na seção 5.
+> **Revisado em 10/12/2026** contra o código atual. Todos os itens da seção 3 continuam pendentes:
+> - sem `forward-headers-strategy`;
+> - cookie CSRF sem `Secure`;
+> - portas 3307/8080/9000/9001 publicadas;
+> - nginx só na porta 80.
+>
+> O frontend usa domínios externos apenas em links do Google Maps, que não afetam a CSP. Nenhuma implementação posterior impede o plano. **Outros planos dependem dele:** o "GPS automático" do C1 no [plano de UI/UX](../../plano-acao-ui-ux-mobile.md) e o HTTP/2 da [comunicação em tempo real](../Comunicacao/Comunicacao-tempo-real.md).
 
 ---
 

@@ -4,6 +4,7 @@
 > Este documento é a base para planejar a funcionalidade no plan mode. As decisões em aberto estão na seção 9.
 > **Inclinação atual:** SSE (Server-Sent Events). O polling fica registrado como alternativa.
 > **Dependência:** a forma de autenticação vai mudar **antes**, numa sessão separada (seção 8.1).
+> **Revisado em 10/12/2026** contra o código atual. A autenticação ainda não mudou (tokens no `localStorage`). Não há nada de SSE no código. O polling da conclusão continua o único ponto de atualização automática. Entraram duas observações: a troca de "Serviços ofertados" do mecânico também precisa publicar aviso (5.2), e o C2 do [plano de UI/UX](../../plano-acao-ui-ux-mobile.md) trata do mesmo problema (seção 9, decisão 8).
 
 ---
 
@@ -125,6 +126,11 @@ Ao receber, a tela **busca o dado pela API de sempre**. Vantagens:
 ### 5.2 Publicação no backend
 - Os pontos que mudam o estado do serviço publicam um aviso para as **duas partes** (colecionador e prestador): proposta enviada, aceita ou rejeitada, foto inicial, confirmação de chegada (cada lado), fotos finais, avaliação, confirmação de conclusão, cancelamento e expiração pelas tasks (`PropostaExpiradaTask` e similares).
 - "Disponíveis": um chamado novo, ou um chamado que saiu da rede, avisa os prestadores daquele tipo. É preciso decidir se avisa todos ou só os da região/raio (seção 9).
+- **Troca dos serviços ofertados do mecânico** (`PUT /mecanicos/servicos-ofertados`, item 1 do [plano de ajustes](../../Implementado/plano-acao-ajustes.md)). O `recalcularRedeDoMecanico` muda a rede de chamados abertos e devolve à rede as propostas do mecânico nos chamados que ele deixou de cobrir, e cada uma dessas mudanças precisa de aviso:
+  - o **colecionador** desses chamados precisa saber que a proposta sumiu e o chamado voltou a "aguardando propostas";
+  - os **chamados ganhos e perdidos** mudam o "Disponíveis" do próprio mecânico.
+
+  Publicar depois do commit, como as demais.
 - **Publicar só depois do commit** da transação (`TransactionSynchronization` ou `@TransactionalEventListener(phase = AFTER_COMMIT)`). Assim ninguém é avisado de algo que foi desfeito por rollback, e a busca que vem em seguida já enxerga o dado novo.
 - Um componente central (por exemplo `NotificadorTempoReal`) guarda as conexões por usuário e envia. Conexões mortas são removidas ao falhar o envio.
 
@@ -211,3 +217,8 @@ Ver [docs/NovasFuncionalidades/HTTPS/HTTPS.md](../HTTPS/HTTPS.md).
 5. **Fazer junto com o HTTPS ou depois** (HTTP/2, `location` do nginx)?
 6. **Expiração por tasks** (proposta e solicitação expiradas): também publicam aviso?
 7. **Intervalos**, se houver polling: 5s no detalhe e 10–15s nas listas?
+8. **Relação com o plano de UI/UX** ([plano-acao-ui-ux-mobile.md](../../plano-acao-ui-ux-mobile.md), C2), que propõe o mesmo hook `useAtualizacaoPeriodica` com polling de 15s no detalhe do serviço. Os dois documentos não podem ser implementados cada um por conta própria. Decidir qual é o dono do problema:
+   - o SSE aqui, com o C2 como plano B;
+   - ou o C2 primeiro, sendo trocado pelo SSE depois.
+
+   Em qualquer caso, um **único** hook de polling.

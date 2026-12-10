@@ -37,3 +37,6 @@ build/
 
 # Fotos enviadas pela aplicação (storage em disco local) nunca entram no git
 uploads/
+
+# Graphify: grafo do projeto gerado localmente para apoiar o desenvolvimento (não faz parte da aplicação)
+graphify-out/

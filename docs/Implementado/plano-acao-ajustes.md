@@ -2,6 +2,14 @@
 
 > **Diretriz do usuário:** nenhuma linha de código é implementada sem autorização explícita, nem depois de o plano ser aprovado. Aguardar o comando "pode implementar" (ou equivalente).
 
+> **Status geral (10/12/2026):** os três itens estão implementados e commitados na branch `EduardosCode`.
+>
+> | Item | Commit | Data |
+> |---|---|---|
+> | 1. Mecânico: página "Serviços ofertados" | 248b996 | 28/11/2026 |
+> | 2. Mostrar/ocultar senha | 4e5875e | 29/11/2026 |
+> | 3. Catálogo de carros (FIPE), seta de voltar global e ajustes de linguagem | 6e95cc3 | 05/12/2026 |
+
 ---
 
 ## 1. Mecânico — página "Serviços Ofertados"
@@ -61,7 +69,7 @@ Hoje os serviços do mecânico (`Mecanico.servicos`, tabela `ServicosOfertados_M
 - `atualizarServicosOfertados` (`@Transactional`):
   1. Busca o mecânico **com trava** (`travarPorId`, ver abaixo) e verifica o bloqueio por serviço ativo → `MecanicoComServicoAtivoException("Você tem serviço em andamento… finalize-o para alterar os serviços ofertados.")`.
   2. Remove duplicados da lista e grava em `mecanico.setServicos(...)`.
-  3. Delega o recálculo a `ServicoMecanicoService.recalcularRedeDoMecanico(mecanico, novosServicos)`.
+  3. Delega o recálculo a `ServicoMecanicoService.recalcularRedeDoMecanico(idMecanico, novosServicos)`. Recebe o **id**, não a entidade: os `UPDATE`s em massa limpam o contexto, então a entidade carregada antes deixaria de valer.
 - As métricas da simulação são uma foto do momento. Se algum chamado abrir ou fechar entre a simulação e o SIM, o PUT devolve os números reais, e o toast mostra esses.
 - Remove o tratamento de `servicosOfertados` de `substituirPerfil` e `atualizarPerfilCondicional`.
 
@@ -70,7 +78,7 @@ Hoje os serviços do mecânico (`Mecanico.servicos`, tabela `ServicosOfertados_M
 2. Para os perdidos em `PROPOSTA` com `mecanico == ele` → `devolverParaRede(id, SOLICITADO, PROPOSTA)` (query que já existe). Fazer **antes** de mexer nas coleções, porque as queries `@Modifying` limpam o contexto (`clearAutomatically`).
 3. Remove o mecânico de `mecanicosElegiveis` dos perdidos.
 4. **Ganhos:** chamados `SOLICITADO/PROPOSTA` em que ele **não** é elegível e cujos serviços estão **todos** na nova lista → adiciona o mecânico.
-5. Devolve as três contagens e registra no log/auditoria (`ServicoAuditoria`, se fizer sentido no padrão atual).
+5. Devolve as três contagens e registra a troca **no log** (`log.info` com os serviços novos e as três contagens). Não foi criado registro de auditoria.
 
 **`ServicoMecanicoRepository`**: duas consultas JPQL novas:
 - `buscarAbertosElegiveisNaoCobertos(idMecanico, statuses, novosServicos)`: `JOIN s.mecanicosElegiveis m WHERE m.id = :id AND s.status IN :st AND EXISTS (SELECT x FROM ServicoMecanico s2 JOIN s2.servicos x WHERE s2 = s AND x NOT IN :novos)`.
@@ -84,7 +92,7 @@ Hoje os serviços do mecânico (`Mecanico.servicos`, tabela `ServicosOfertados_M
 - **`types/api.ts`**: tipos dos três DTOs novos; tirar `servicosOfertados` de `PerfilMecanicoPutDTO`/`PatchDTO`.
 - **`pages/Mecanico/ServicosOfertados.tsx`** (novo):
   - Carrega via GET e mostra os chips já **marcados** com os serviços atuais (reaproveita `OPCOES_SERVICOS_OFERTADOS` / `LABEL_SERVICOS_OFERTADOS` e o visual de chips do cadastro).
-  - `possuiServicoAtivo` → abre o pop-up (`components/Modal.tsx`) ao entrar na página e deixa chips e botão **desabilitados**, com um link para "Minha fila".
+  - `possuiServicoAtivo` → abre o pop-up (`components/Modal.tsx`, título "Alteração bloqueada") ao entrar na página e deixa chips e botão **desabilitados**, com o link "Ver minha fila" (`/meus-servicos`).
   - Botão "Salvar" desabilitado se nada mudou ou a lista está vazia.
   - **Fluxo do "Salvar":**
     1. Chama `POST /simulacao` e abre o **modal de métricas**: "Você passará a ver **N** chamados abertos, deixará de ver **M** e **P** proposta(s) sua(s) aguardando resposta serão retiradas". Também lista os serviços marcados e desmarcados. Botões **Continuar** e **Cancelar**.
@@ -135,7 +143,7 @@ Hoje os serviços do mecânico (`Mecanico.servicos`, tabela `ServicosOfertados_M
 
 ## 2. Login e senhas — mostrar/ocultar senha
 
-> **Status:** implementado em 2026-11-29. Só Frontend.
+> **Status:** implementado e commitado em 2026-11-29 (4e5875e). Só Frontend.
 
 ### Contexto
 Só o cadastro (Etapa 1) tinha o botão de exibir/ocultar senha, e ele usava emojis (👁️ / 🙈). Os outros campos de senha não tinham o botão.
@@ -163,3 +171,78 @@ Campos de senha da aplicação (todos usam `CampoTexto`, em `components/FormFiel
 ### Verificação
 1. `npm run build` no Frontend sem erros.
 2. Nas 4 telas: o clique alterna texto/oculto e troca o ícone; o clique não envia o formulário e Enter no campo continua enviando; Tab chega no botão com contorno visível; o ícone fica alinhado também com o campo em erro.
+
+---
+
+## 3. Catálogo de carros (FIPE), seta de voltar global e ajustes de linguagem
+
+> **Status:** implementado e commitado em 2026-12-05 (6e95cc3). Backend e Frontend. Suíte do backend verde (202 testes) e build do frontend sem erros.
+
+### 3.1 Catálogo de carros (marca, modelo e cor em listas fechadas)
+
+**Contexto:** marca, modelo e cor eram texto livre no carro e nos filtros de clube e evento. Isso gerava grafias diferentes para o mesmo carro ("VW", "Volks", "Volkswagen"), que quebravam a comparação dos filtros dos clubes e dos eventos.
+
+**Decisões:**
+- Listas fechadas montadas a partir da **Tabela FIPE** (dez/2026), mais os clássicos nacionais que estão fora dela (DKW-Vemag, Simca, Willys, Puma…).
+- Cada lista tem uma saída para o que não está nela: **"Outra marca"** (`Marca.OUTRA`), **"Outro modelo"** (`Modelo.OUTRO`, que vale para qualquer marca) e **"Outra cor"** (`Cor.OUTRA`).
+- O banco e o JSON guardam o **nome da constante** (`VOLKSWAGEN_GOL`). O rótulo ("Volkswagen Gol") é só o texto exibido.
+- As colunas ficam **VARCHAR** (`columnDefinition`), e não `ENUM` do MySQL: um valor novo entra só com uma constante nova no código, sem alterar o banco.
+- **Nunca renomear nem remover uma constante em uso**, porque o valor gravado no banco deixaria de ser lido.
+
+**Backend:**
+- Enums em `models/enums/carros/`:
+  - `Marca`: 112 marcas mais `OUTRA`;
+  - `Modelo`: 1.088 modelos mais `OUTRO`, cada um ligado à sua marca (`getMarca()`, `pertenceA(marca)`);
+  - `Cor`: 17 cores mais `OUTRA`.
+- `Carro.marca/modelo/cor` passam de `String` para `Marca`/`Modelo`/`Cor` (`@Enumerated(STRING)`, `@NotNull`). As colunas continuam `marca_Carro`, `modelo_Carro` e `cor_Carro`.
+- `FiltroCarro.marcas/modelos/cores` passam de `Set<String>` para `Set<Marca>`/`Set<Modelo>`/`Set<Cor>`. As tabelas `FiltroCarro_Marcas`, `FiltroCarro_Modelos` e `FiltroCarro_Cores` continuam as mesmas.
+- **Validação:**
+  - valor fora da lista → **400** (Jackson);
+  - no carro, modelo de outra marca → **422** em `CarroService.validarModeloDaMarca` ("O modelo X não é da marca Y…");
+  - no filtro, com marcas marcadas, cada modelo tem de ser de uma delas ou `OUTRO` → **422** em `FiltroCarroMapper`.
+- `CompatibilidadeFiltro`: marca, modelo e cor passaram a ser comparados como os demais enums (pertence ao conjunto). Acabou a comparação de texto com `trim` e sem diferenciar maiúsculas.
+- **`config/MigracaoCatalogoCarro`** (`ApplicationRunner`, idempotente): na subida, converte os textos antigos dos carros e dos filtros para as constantes. Usa apelidos ("vw" → `VOLKSWAGEN`, "gm" → `CHEVROLET`…) e prefixos ("gol g5" → `VOLKSWAGEN_GOL`). O que não for reconhecido vira `OUTRA`/`OUTRO`. **Pode sair do código** quando todos os bancos em uso já tiverem subido com esta versão.
+
+**Frontend:**
+- `utils/catalogoCarro.ts`: espelho dos três enums (`LABEL_MARCA`, `MODELOS`, `LABEL_COR`) e as funções `rotuloMarca`, `rotuloModelo`, `rotuloCor`, `modelosDaMarca`, `modeloPertenceAMarca`, `descreverCarro` ("Volkswagen Gol") e `rotuloModeloComMarca`.
+- **`CatalogoCarroEspelhoTest`** (backend) falha se o espelho divergir dos enums. Para acrescentar um valor, a constante entra nos dois lados.
+- Cadastro e edição do carro (`CarroForm`): marca, modelo (filtrado pela marca escolhida) e cor em listas.
+- Filtros de clube e evento (`FiltroCarroForm`):
+  - marca e modelo usam o novo `components/SeletorMultiplo.tsx` (lista com busca e várias escolhas, no estilo da OLX), e o modelo mostra só os das marcas marcadas;
+  - cor virou opções marcáveis, como os demais enums.
+- Todas as telas exibem "Volkswagen Gol" e "Prata" (`descreverCarro`, `rotuloCor`) em vez do nome da constante.
+
+### 3.2 Seta "Voltar" global
+
+**Contexto:** cada tela tinha o seu botão "← Voltar ao …", com destino fixo. Em várias delas o destino não era a tela de onde o usuário tinha vindo.
+
+**Decisões e peças:**
+- **`components/BotaoVoltar.tsx`**: seta "Voltar" no topo de **todas** as telas, colocada uma única vez no `Layout`. Não aparece nas telas principais abertas direto, onde não há para onde voltar.
+- **`utils/navegacao.ts`**: guarda no `sessionStorage` o histórico **desta aba**, pelo índice de cada entrada do histórico do React Router (`history.state.idx`). Por isso resiste ao F5. Com isso, a seta:
+  - nunca sai do CarsHub;
+  - pula telas repetidas;
+  - não volta para telas de antes do logout;
+  - sem histórico, vai para a tela "de cima" (`rotaPai`).
+- **`hooks/useNavegacao.ts`**: `useRegistrarNavegacao` (registra cada tela, uma vez, no `Layout`), `useVoltar` e `useVoltarPara`. Salvar, cancelar e excluir voltam **sem deixar o formulário no histórico**.
+- Os botões "← Voltar ao …" duplicados dos cabeçalhos foram removidos.
+
+### 3.3 Evento sem login e ajustes de linguagem
+
+- **Detalhe do evento sem login** (`CatalogoDetalhe`): ganhou "Faça login em sua conta para se inscrever: **Entrar**". Depois do login, o usuário volta ao mesmo evento (o `Login` lê o estado `de`, aceito só no formato `/eventos/{id}`).
+- **Proposta sem localização:** a mensagem orienta a ir a "Perfil > Localização (botão "Salvar localização")", sem citar a requisição.
+- **Avisos com a situação legível:** "Inscrição confirmada! Situação: Confirmada" (`LABEL_STATUS_INSCRICAO`), em vez do nome da constante.
+- **Logs do backend no padrão brasileiro:** `logging.pattern.dateformat: "dd/MM/yyyy HH:mm:ss.SSS"` em `application.yaml`. A API continua trafegando datas em ISO.
+
+### 3.4 Testes
+
+- `CatalogoCarroTest`: todo modelo tem marca; `OUTRA` só aceita `OUTRO`; as constantes cabem nas colunas (30/30/20); rótulos não se repetem; "Outra/Outro" ficam por último. `CatalogoCarroEspelhoTest`: backend igual ao frontend.
+- `MigracaoCatalogoCarroTest` (unitário: constante, rótulo sem acento, apelido, prefixo, forma feminina da cor e o que vira Outra/Outro) e `MigracaoCatalogoCarroIntegrationTest` (carros e filtros convertidos no banco; o que já é constante não muda).
+- `CarroIntegrationTest`, `ClubeIntegrationTest`, `CompatibilidadeFiltroTest` e `CarregadorFiltroCarroIntegrationTest` foram atualizados para as constantes. O `CarroIntegrationTest` cobre o 422 de modelo de outra marca, o 400 de texto livre e o `OUTRO` valendo para qualquer marca. A mesma regra no filtro (`FiltroCarroMapper`) ainda não tem teste próprio.
+
+### 3.5 Verificação
+
+1. Cadastrar um carro: escolher a marca, ver a lista de modelos filtrada e escolher a cor na lista. Um modelo de outra marca enviado direto pela API → 422.
+2. Clube com marca {Volkswagen} e modelo {Fusca}: o seletor de modelos mostra só os modelos da Volkswagen, e só o Fusca da garagem aparece como compatível.
+3. Banco com carros antigos em texto: subir o backend → a garagem abre e os carros aparecem com a marca e o modelo convertidos (ou "Outra marca"/"Outro modelo").
+4. Navegar Garagem → Carro → Editar → salvar: a seta volta para o carro, sem passar pelo formulário. Depois de sair da conta e entrar de novo, a seta não volta para telas da sessão anterior.
+5. Deslogado, abrir um evento → "Entrar" → depois do login, volta ao mesmo evento.

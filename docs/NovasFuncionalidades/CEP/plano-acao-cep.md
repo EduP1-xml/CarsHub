@@ -2,6 +2,7 @@
 
 > **Status:** discussão registrada em 02/12/2026. **Nada foi implementado.**
 > Este documento é o ponto de partida para planejar a funcionalidade em modo de planejamento (plan mode). As decisões em aberto estão na seção 8.
+> **Revisado em 10/12/2026** contra o código atual. O plano de fotos foi concluído (a decisão 3 deixou de existir). O formulário de evento e o novo serviço continuam com o endereço como descrito aqui. Nenhuma implementação posterior impede o plano.
 
 ---
 
@@ -21,7 +22,7 @@ Ganhos esperados:
 | Tela | Como o endereço entra | Encaixe do CEP |
 |---|---|---|
 | **Formulário de evento** ([EventoForm.tsx](../../../Frontend/src/pages/Organizador/EventoForm.tsx)) | Campos separados: rua, número, complemento, bairro, cidade, UF e CEP. Ao salvar, o backend localiza o endereço no mapa (Google Geocoding, bloqueante). | **Direto.** É o caso principal. |
-| **Novo serviço** ([NovoServico.tsx](../../../Frontend/src/pages/Servicos/NovoServico.tsx)) | Prioridade: GPS (latitude + longitude) → **endereço digitado em texto livre** ("Ou endereço da ocorrência") → localização do perfil. | **Opcional.** Trocar o texto livre por CEP + número + complemento, montando o endereço. Fica mais confiável, mas muda o fluxo de uma tela já validada. |
+| **Novo serviço** ([NovoServico.tsx](../../../Frontend/src/pages/Servicos/NovoServico.tsx)) | Prioridade: GPS (latitude + longitude) → **endereço digitado em texto livre** ("Ou endereço da ocorrência") → localização do perfil. | **Opcional.** Trocar o texto livre por CEP + número + complemento, montando o endereço. Fica mais confiável, mas muda o fluxo de uma tela já validada. Se entrar, precisa manter o pop-up "mesmo endereço?" (`ModalMesmaLocalizacao`), que hoje aparece antes de enviar um endereço digitado quando o perfil já tem localização (economia de cota). |
 | **Perfil > Localização** ([AbaLocalizacao.tsx](../../../Frontend/src/pages/Perfil/AbaLocalizacao.tsx)) | Latitude e longitude, com geocodificação reversa (coordenada → endereço) pelo Google. Ninguém digita CEP. | **Não se aplica.** |
 
 No backend, o CEP aparece em `Evento`, em `Entusiasta` (endereço embutido, `cepEndereco_Entusiasta`) e em `EnderecoOcorrencia` (serviços).
@@ -121,9 +122,10 @@ No backend, o CEP aparece em `Evento`, em `Entusiasta` (endereço embutido, `cep
 
 1. **Implementação:** opção A (navegador consulta o ViaCEP direto) ou **opção B (endpoint próprio no backend — recomendada)**?
 2. **Escopo:** só o formulário de evento, ou também o endereço do novo serviço (trocando o texto livre por CEP + número + complemento)?
-3. **Quando:** depois das etapas de fotos (4, 5 e 6) ou antes?
-4. **Rota pública ou autenticada** (só na opção B)?
-5. **Reserva:** usar o BrasilAPI como reserva do ViaCEP, ou só o ViaCEP?
+3. **Rota pública ou autenticada** (só na opção B)? Se for autenticada, levar em conta que a forma de autenticação vai mudar antes da comunicação em tempo real ([Comunicacao-tempo-real.md](../Comunicacao/Comunicacao-tempo-real.md), seção 8.1).
+4. **Reserva:** usar o BrasilAPI como reserva do ViaCEP, ou só o ViaCEP?
+
+*(A antiga decisão "fazer antes ou depois das etapas de fotos" saiu: o plano de fotos foi concluído em 05/12/2026.)*
 
 ---
 
